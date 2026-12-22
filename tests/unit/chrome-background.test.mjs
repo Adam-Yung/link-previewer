@@ -16,6 +16,23 @@ function load(persisted = {}) {
 
 const SUBRESOURCE_TYPES = ['xmlhttprequest', 'script', 'stylesheet', 'image', 'font'];
 
+test('prepareToPreview is not answered before the header rules are installed', async () => {
+  const env = load();
+  await flush(); // the start-up rebuild of the rules has run
+  // Hold the rule update back, as a busy browser would: the page creates the frame on the answer.
+  const dnr = env.api.declarativeNetRequest;
+  const install = dnr.updateSessionRules;
+  let release;
+  dnr.updateSessionRules = (change) => new Promise((resolve) => { release = () => resolve(install(change)); });
+  const reply = env.send(env.message.prepareToPreview, 7);
+  await flush();
+  assert.deepEqual(reply, {}, 'no answer while the rules are pending');
+  release();
+  await flush();
+  assert.deepEqual(reply, { ready: true });
+  assert.ok((await env.liveRules()).length > 0, 'rules are in place when the answer goes out');
+});
+
 test('prepareToPreview answers ready and installs rules scoped to that tab only', async () => {
   const env = load();
   const reply = env.send(env.message.prepareToPreview, 7);

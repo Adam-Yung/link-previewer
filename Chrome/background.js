@@ -155,7 +155,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === message.prepareToPreview && fromPage) {
     afterRestore(() => {
       startPreview(tabId, sender.url || sender.tab.url, request.speculative, sender.documentId);
-      sendResponse({ ready: true });
+      // Answered only once the rules are installed: the page creates the frame on this answer, and a frame that asks for its page
+      // before the rules exist is refused by the page's own framing headers.
+      ruleUpdateQueue.then(() => sendResponse({ ready: true }));
     })();
     return true; // answered asynchronously
   }

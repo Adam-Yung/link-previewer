@@ -30,6 +30,11 @@ preview iframe and the page hosting it, and owns the "Preview link" context-menu
   first; `prepareToPreview` is therefore answered asynchronously. The restore also rebuilds the rules once, so rules left by a
   crash or an older format are removed at start.
 - Rule updates are chained on one promise so a slow update can never land after a newer one.
+- **`prepareToPreview` is answered only when that chain has settled**, never earlier: the page creates the iframe on the answer,
+  and a frame that requests its page before the rules exist is refused by the page's framing headers. Up to 2.4.0 the answer went
+  out as soon as the update was queued; on a busy machine the preview then showed a refused page (seen as failures of the redirect
+  and notice cases in `tests/e2e/window.test.mjs` under CPU load: 2 of 3 runs before, 0 of 5 after). Test: "is not answered before
+  the header rules are installed" in `tests/unit/chrome-background.test.mjs`.
 - A tab that closes loses its preview and its rules. A URL change (`tabs.onUpdated` with a `url`) is either a real navigation or the
   page rewriting its own URL (`pushState`, hash), reported identically (status `loading` in both). The background asks the document
   that opened the preview (`isPreviewAlive`, sent to its `documentId`): a replaced document cannot answer, and anything but a live
