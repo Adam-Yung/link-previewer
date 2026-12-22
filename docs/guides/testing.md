@@ -1,6 +1,6 @@
 # Testing
 
-> Verified: 2026-11-26 15:55 · Sources: `scripts/verify.sh`, `tests/helpers/sandbox.mjs`, `tests/e2e/lib/browser.mjs`, `tests/e2e/lib/harness.mjs`, `tests/e2e/measure.mjs`, `tests/e2e/firefox-smoke.mjs`, `package.json`
+> Verified: 2026-12-22 18:30 · Sources: `scripts/verify.sh`, `tests/helpers/sandbox.mjs`, `tests/e2e/lib/browser.mjs`, `tests/e2e/lib/harness.mjs`, `tests/e2e/measure.mjs`, `tests/e2e/firefox-smoke.mjs`, `package.json`, `.github/workflows/test.yml`
 
 Everything runs offline against local pages; nothing is downloaded at test time.
 
@@ -8,15 +8,18 @@ Everything runs offline against local pages; nothing is downloaded at test time.
 - `scripts/owner/install-deps.sh --run` installs the linter (dev only).
 - e2e needs a Chrome binary: Chrome for Testing from the Playwright cache (`~/Library/Caches/ms-playwright/chromium-*`), or any Chrome
   in `LP_CHROME`, including an installed Google Chrome (`/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). It runs
-  headless with a throwaway profile.
-- The Firefox smoke test needs an installed Firefox (`/Applications/Firefox.app`, or `LP_FIREFOX`); headless, throwaway profile.
+  headless with a throwaway profile. On Linux the Playwright cache is `~/.cache/ms-playwright` or `/opt/pw-browsers`; as root
+  (containers) `--no-sandbox` is added for you.
+- The Firefox smoke test needs a Firefox binary (`/Applications/Firefox.app`, or `LP_FIREFOX`); headless, throwaway profile. Any
+  recent desktop build works, the conda-forge `firefox` package included.
+- The build needs `jq`, `zip` and `rsync` on the path.
 
 ## Commands
 | Command | What it runs |
 |---------|--------------|
 | `npm test` | Unit tests (`tests/unit/`): the shipped scripts loaded into a sandbox with a fake extension API, plus the build script in a scratch copy |
-| `npm run e2e` | Builds the Chrome target, then drives the real extension over CDP against local HTTPS fixtures (`tests/e2e/`) |
-| `npm run e2e:firefox` | Builds the Firefox target into `out/dist` (replacing the Chrome one) and drives it in Firefox over WebDriver BiDi: open, load a frame-forbidding page, host headers intact, navigate inside, close, shift+click, short click, drag. Not in the gate |
+| `npm run e2e` | Builds the Chrome target, then drives the real extension over CDP against local HTTPS fixtures: `preview.test.mjs` (triggers, header scoping), `window.test.mjs` (the window, navigation, notices), `touch.test.mjs` (phone and tablet emulation, real touch input) |
+| `npm run e2e:firefox` | Builds the Firefox target into `out/dist` (replacing the Chrome one) and drives it in Firefox over WebDriver BiDi: open, load a frame-forbidding page, host headers intact, navigate inside, close, shift+click, short click, strict-policy page, redirect, host pushState, touch long press, drag. Not in the gate |
 | `node tests/e2e/measure.mjs 8` | The performance measurement; prints JSON (see `docs/features/performance.md`) |
 | `~/.claude-personal/framework/bin/gate` | `scripts/verify.sh`: unit, e2e, lint, structure ratchet, doc gates |
 
@@ -30,3 +33,17 @@ Everything runs offline against local pages; nothing is downloaded at test time.
   passes for the wrong reason.
 - Inside the cross-site preview frame, send input as page-world events (see `pressInFrame` in `tests/e2e/preview.test.mjs`); real
   right-clicks open a context menu that blocks headless input.
+- Touch tests emulate a device first (`page.emulatePhone()`), then use `touchHold`/`tap`/`swipe`. Wait about 350 ms after a preview
+  is shown before tapping into it: taps during the opening animation miss.
+- The unit tests for content scripts load the real files with a small fake DOM (`tests/unit/frame-script.test.mjs`,
+  `tests/unit/sizing.test.mjs`); objects from the sandbox are another realm, so spread them before `deepEqual`.
+
+## Without the owner's gate
+`scripts/verify.sh` runs through `~/.claude-personal/framework/bin/gate`. Where that is missing (a fresh container), run its parts:
+`npm test`, `npm run e2e`, `./node_modules/.bin/eslint .`, and the ratchet
+`./node_modules/.bin/eslint --rule '{"max-depth": ["error", 3], "complexity": ["error", 12]}' <touched files>`. The doc gates do
+not run there; say so in the handoff.
+
+## CI
+`.github/workflows/test.yml` runs lint, the unit tests and both builds on every push and pull request. The e2e suites are not in CI:
+they need Chrome for Testing and, for the smoke test, a Firefox binary.

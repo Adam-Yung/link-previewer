@@ -16,3 +16,10 @@ Starts Chrome headless in a fresh profile, deleted on close: Chrome for Testing 
 - `extensionWorld()` waits until the extension's content scripts have an isolated world in a frame; before that, input to the frame is
   not seen by the extension and a "nothing happened" assertion would pass for the wrong reason.
 - `eval()` has a timeout: evaluating in a frame that navigates away never answers.
+- Linux: Chrome is looked up in `/opt/pw-browsers` and `~/.cache/ms-playwright` as well. As root it needs `--no-sandbox` (added
+  automatically, with `--disable-dev-shm-usage`); `LP_CHROME_ARGS` adds more. `--no-proxy-server` keeps a proxy from the environment
+  out of the way of the local `*.test` hosts.
+- Touch: `emulatePhone()` / `emulateTablet()` set a mobile viewport, touch emulation and the screen size the extension reads;
+  `touchHold`, `tap`, `swipe` send real touch input (`Input.dispatchTouchEvent`), from which Chrome makes the pointer events and the
+  long-press `contextmenu` a phone would. The device scale factor is 1: at 2, taps aimed at the out-of-process preview frame missed.
+- `drag()` moves the mouse in steps with the button down, for the window's drag and resize handles.

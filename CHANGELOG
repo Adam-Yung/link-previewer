@@ -1,3 +1,48 @@
+## [Unreleased]
+
+The rebuild described in `docs/decisions/revamp-3.md`. Version number to be decided at release.
+
+### Added
+
+* Touch and pen: hold a finger on a link to preview it; a tap still follows it and a scroll opens nothing ("Long-press with touch or pen" in the settings turns it off)
+* Phones: the preview opens as a sheet from the bottom, closed by its button, a tap above it, or pulling it down; tablets get the window with finger-sized controls
+* Firefox for Android is declared as supported (`gecko_android`); the settings open as a full page there
+* "Preview link" in the right-click menu of any link (new permission: `contextMenus`)
+* Reload button in the preview's bar
+* Modifier + Enter on a focused link previews it from the keyboard
+* The settings list the sites where Link Previewer is switched off, each with a button to switch it back on
+* A page that cannot be shown (refused connection, browser error page) gets a notice with "open in new tab" instead of an empty window
+
+### Security
+
+* Firefox rewrites headers only for the preview frame and what is nested in it; the host page's other frames are no longer touched
+* Messages from the preview frame carry a per-load token, and the background takes set-up messages only from a tab's top frame, so no other frame in the tab can steer or start a preview
+* No web-accessible resources and no stylesheet injected into pages: a site can no longer detect the extension by probing for its files
+* Header rules are removed when the page is left (`pagehide`), not only when the preview is closed
+
+### Fixed
+
+* The address bar shows where the preview really is: after redirects, form submissions and in-page routing
+* Single-page apps inside the preview route their own links; the preview no longer reloads the frame on every in-app link
+* Back and forward in the preview follow in-page navigation
+* The preview is styled on pages whose Content Security Policy forbids inline styles, and page CSS can no longer hide or move it
+* Pages without a `<body>` can show a preview; a page that replaces its body keeps it
+* Dragging or resizing no longer loses the pointer over the previewed page (pointer capture), and the window stays on screen after the browser is resized or rotated
+* Links inside a page's own shadow DOM, and SVG links, can be previewed
+* The close key no longer also triggers the host page's own handler for that key
+* Firefox: a host page that rewrites its URL (pushState) keeps its preview
+* Closing a preview returns keyboard focus to where it was
+
+### Changed
+
+* Mouse, touch and pen share one press engine on Pointer Events
+* Content scripts start at `document_start`, so a press on a still-loading page works
+* The host page's `body` is never restyled; a backdrop inside the extension's own shadow root covers the page instead
+* Settings defaults live in one place; the debug logger and the unused focus helper are gone
+* Firefox: the Origin/Referer rewriting of extension-originated requests is removed (the background makes no requests)
+
+---
+
 ## [2.4.0] - 2026-11-26
 
 ### Security

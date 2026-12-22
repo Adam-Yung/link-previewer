@@ -38,6 +38,8 @@
   * Open links in a sleek, floating pop-up window that looks like it is built into the browser.
 * **Cross-Browser Support**:
   * Supports both **Google Chrome** and **Mozilla Firefox** with `Manifest V2` and `Manifest V3` support.
+* **Touch Screens and Phones** *(upcoming release)*:
+  * Hold a finger on a link to preview it. On a phone the preview slides up as a sheet you can pull down to dismiss; built for **Firefox for Android**, tablets and touch laptops.
 * **Open Source and Never Integrated With AI**:
   * This project is Open Source, and I personally promise I'll never add any useless AI crap to the preview window.  If I do, you can fork my repo any time 😜
 * **Pocket Mode and Center Stage**:
@@ -52,9 +54,11 @@
 
 * **Start Previewing**:
   * **Long-press** a link to open a preview.
-  * **Modifier Key + Click** (e.g., `Shift + Click`) for an instant preview.
+  * **Modifier Key + Click** (e.g., `Shift + Click`) for an instant preview. `Shift + Enter` on a focused link works too.
+  * **Right-click → Preview link** *(upcoming release)*.
+  * **On a touch screen** *(upcoming release)*: hold your finger on a link. Prefer the browser's own link menu? Turn off "Long-press with touch or pen" in the settings.
 
-The preview window can be moved by dragging its header and resized by dragging its edges. To close it, either click the 'x' button, press your configured close key (`Escape` by default), or click anywhere outside the window.
+The preview window can be moved by dragging its header and resized by dragging its edges. To close it, either click the 'x' button, press your configured close key (`Escape` by default), or click anywhere outside the window. On a phone, pull the sheet down or tap above it.
 
 ### ⚙️ Customization
 

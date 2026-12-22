@@ -1,6 +1,6 @@
 # Performance
 
-> Verified: 2026-11-26 13:10 · Sources: `tests/e2e/measure.mjs`, `Common/content.js`, `Common/components/ui.js`, `Common/components/parentPage.js`
+> Verified: 2026-12-22 18:30 · Sources: `tests/e2e/measure.mjs`, `Common/content.js`, `Common/components/ui.js`, `Common/components/parentPage.js`
 
 Measured with `node tests/e2e/measure.mjs 8` on the real extension in Chrome for Testing (headless, Apple Silicon laptop), against the
 local fixture sites. Medians of 8 runs (5 for style cost). Local pages have no DNS or TLS cost, so connection set-up savings do not show
@@ -51,3 +51,25 @@ Cookies are not rewritten during that time. Owner question: is this worth 190 ms
 Center stage used to pause host-page animations with one `!important` rule over `body *`. It now pauses only the running animations
 through the Web Animations API. Style recalculation for one open and close of a 20,000-node page in center stage: 41–42 ms before,
 29 ms after (median of 5). What remains is mostly `pointer-events: none` on `body`, which is inherited by every element.
+
+## After the 3.0 rebuild (2026-12-22)
+`node tests/e2e/measure.mjs 6` in Chrome for Testing 1243, headless, in a Linux container: a different machine from the tables
+above, so compare within this section only.
+
+| Measure | Result |
+|---------|--------|
+| Preview on screen after the press starts (hold is 500 ms) | 513 ms |
+| Wait after the preview is on screen, fast page | 0 ms |
+| Wait after the preview is on screen, 400 ms server | 214 ms |
+| Requests sent by hovering 4 links | 0 |
+| Style recalculation, one open and close, 20,000-node page, pocket | 8 ms (layout 2 ms) |
+| The same in center stage | 37 ms style, 118 ms layout |
+
+- The rebuild kept the load-during-hold timing, so the open latency is unchanged. Content scripts now start at `document_start`
+  and the frame is created only once the header rules are installed; neither shows up in these numbers.
+- Pages pay nothing before a preview opens: no stylesheet is injected, and only three listeners exist until a press starts.
+- Center stage on this machine: the layout time is the scroll lock (`overflow: hidden` on `<html>`) on a page with classic,
+  space-taking scrollbars; the Mac figures above were taken with overlay scrollbars, where the lock changes no widths. With the
+  `scrollbar-gutter` line removed the style time drops to 9 ms and the layout stays at 114 ms, and the page shifts sideways under
+  the preview; the gutter is kept. `body` is no longer restyled.
+- Drag and resize apply at most one geometry change per animation frame. Not measured as a frame rate.

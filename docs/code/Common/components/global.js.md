@@ -1,11 +1,8 @@
 # Common/components/global.js
 
-The top frame's shared mutable state (`state`), the settings defaults (`settings`, overwritten from storage by `settings.js`), and
-`timeoutWrapper()`.
+The top frame's shared mutable state (`state`), the live settings (`settings`, defaults from `shared.js`, overwritten from storage by
+`settings.js`), and `debounce()`.
 
-- `settings` keys must match what `options.js` saves; a key missing here is ignored when storage changes (`settings.js` copies only
-  known keys).
-- `state.isPreviewing` is true from the moment a preview is built, hidden or shown, until its close animation starts;
-  `state.isSpeculative` is true only while a built preview is not yet shown (see `docs/code/Common/components/ui.js.md`).
-- `timeoutWrapper()` debounces per wrapped function: the function itself is the timer key, so two wrappers of one function share a
-  timer.
+- `state.preview` is the one open preview record (built by `ui.js`), or `null`. Its `hidden` flag is true while it is loading during a
+  press and not yet shown. "Is a preview open" is always asked of this record; there are no separate booleans to fall out of step.
+- `state.isClosing` covers the 200 ms close fade; `state.isDragging` is true while the window is being moved or resized.

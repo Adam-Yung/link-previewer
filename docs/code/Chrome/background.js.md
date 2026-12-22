@@ -1,7 +1,7 @@
 # Chrome/background.js
 
-The MV3 service worker. It turns header rewriting on for exactly the tabs that have a preview open, and relays messages between the
-preview iframe and the page hosting it. `components/shared.js` (message names, `log`) is prepended by `tools/build.sh`.
+The MV3 service worker. It turns header rewriting on for exactly the tabs that have a preview open, relays messages between the
+preview iframe and the page hosting it, and owns the "Preview link" context-menu item. `components/shared.js` (message names, `log`) is prepended by `tools/build.sh`.
 
 ## Header rules
 - Built from `previewingTabs` (tab id → hostname of the host page) on every change and installed as session rules. Each rebuild
@@ -34,4 +34,15 @@ preview iframe and the page hosting it. `components/shared.js` (message names, `
   page rewriting its own URL (`pushState`, hash), reported identically (status `loading` in both). The background asks the document
   that opened the preview (`isPreviewAlive`, sent to its `documentId`): a replaced document cannot answer, and anything but a live
   "yes" ends the preview (fail closed). Test: the pushState cases in `tests/unit/chrome-background.test.mjs` and
-  `tests/e2e/preview.test.mjs`. Firefox has no `documentId` on senders in MV2 and still ends the preview on any URL change.
+  `tests/e2e/preview.test.mjs`. Firefox asks frame 0 and compares a preview id instead
+  (`docs/code/Firefox/background.js.md`).
+
+## Messages
+- `prepareToPreview` and `clearPreview` are accepted only from a tab's top frame (`sender.frameId === 0`): a sub-frame, which may be
+  the previewed page's own frame running our content script, cannot turn rewriting on or off.
+- The frame's messages (`RELAYED`) are accepted only from sub-frames of a tab that is previewing, and forwarded to frame 0 of that
+  tab with only `token`, `url` and `kind` copied. The page checks the token (`ui.js`).
+- The context-menu item is created in `onInstalled` (menus persist in MV3) and sends `previewLink` to frame 0 of the tab, for
+  http(s) links only. It is the way in for input the press engine cannot time: a touchpad that cannot hold, assistive tech.
+  Tests: the relay and menu cases in `tests/unit/chrome-background.test.mjs`, "the context-menu command" in
+  `tests/e2e/window.test.mjs` (the message path; the menu UI itself is not driven by a test).

@@ -122,9 +122,21 @@ async function run(bidi, fixtures) {
     const frame = contexts[0].children?.[0];
     return frame && (await evalIn(frame.context, 'document.title')) === title ? frame : null;
   }, 8000);
-  const openHost = async () => {
-    await bidi.send('browsingContext.navigate', { context: ctx, url: fixtures.url('host.test', '/host.html'), wait: 'complete' });
-    await sleep(800); // content scripts run at document_idle and then read settings
+  const openHost = async (path = '/host.html') => {
+    await bidi.send('browsingContext.navigate', { context: ctx, url: fixtures.url('host.test', path), wait: 'complete' });
+    await sleep(800); // the content scripts read settings from storage before they listen
+  };
+  const windowInfo = () => evalPage(`(() => { const h = document.getElementById('link-preview-host');
+    const box = h?.shadowRoot?.getElementById('link-preview-container');
+    if (!box) return null;
+    return { position: getComputedStyle(h).position, width: box.getBoundingClientRect().width, viewport: document.documentElement.clientWidth,
+      visible: getComputedStyle(h).visibility !== 'hidden', url: h.shadowRoot.querySelector('.link-preview-url').textContent }; })()`);
+  const shownWindow = () => tryUntil(async () => { const w = await windowInfo(); return w?.visible ? w : null; }, 5000);
+  const clickInFrame = async (frame, sel) => {
+    const at = await centerIn(frame.context, sel);
+    await pointer(frame.context, [{ type: 'pointerMove', x: at.x, y: at.y }, { type: 'pointerDown', button: 0 },
+      { type: 'pause', duration: 60 }, { type: 'pointerUp', button: 0 }]).catch(() => {});
+    await bidi.send('input.releaseActions', { context: frame.context }).catch(() => {});
   };
 
   await openHost();
@@ -144,10 +156,7 @@ async function run(bidi, fixtures) {
   if (loaded) {
     // Firefox BiDi input aimed at the top-level context stops at a cross-origin (out-of-process) iframe element, so the click goes
     // to the frame's own context. The click navigates the preview, which replaces that context mid-action: that error is expected.
-    const at = await centerIn(loaded.context, '#next');
-    await pointer(loaded.context, [{ type: 'pointerMove', x: at.x, y: at.y }, { type: 'pointerDown', button: 0 },
-      { type: 'pause', duration: 60 }, { type: 'pointerUp', button: 0 }]).catch(() => {});
-    await bidi.send('input.releaseActions', { context: loaded.context }).catch(() => {});
+    await clickInFrame(loaded, '#next');
     check('a click inside the preview navigates the preview', await frameTitled('target two'));
   }
 
@@ -166,6 +175,42 @@ async function run(bidi, fixtures) {
   const followed = await tryUntil(async () => (await evalPage('location.pathname')) === '/slow.html', 5000);
   const hits = fixtures.requests.filter((r) => r.at >= before && r.path === '/slow.html').length;
   check('a short click follows the link with a single request', followed && hits === 1, `requests=${hits}`);
+
+  // The UI's stylesheet is constructed, not inline; a page policy that forbids inline styles must not leave the window unstyled.
+  await openHost('/strict.html');
+  await press(await centerIn(ctx, '#target'), 800);
+  const styled = await shownWindow();
+  check('the preview is styled on a page that forbids inline styles',
+    styled?.position === 'fixed' && Math.abs(styled.width - styled.viewport * 0.4) < 4, JSON.stringify(styled));
+  await key(ESCAPE);
+
+  await openHost();
+  await press(await centerIn(ctx, '#redirect'), 800);
+  await shownWindow();
+  const landed = await tryUntil(async () => { const w = await windowInfo(); return w?.url.endsWith('/page2.html') ? w : null; }, 5000);
+  check('the address bar follows a redirect', landed, landed?.url || '');
+  await key(ESCAPE);
+
+  // MV2 senders carry no documentId: the background asks the page whether the same preview is still there.
+  await openHost();
+  await press(await centerIn(ctx, '#target'), 800);
+  const first = await frameTitled('target');
+  await evalPage(`history.pushState({}, '', '/host.html?page=2')`);
+  await sleep(400);
+  if (first) await clickInFrame(first, '#next');
+  check('a host page that rewrites its URL keeps a working preview', first && await frameTitled('target two'));
+  await key(ESCAPE);
+
+  await openHost();
+  const finger = await centerIn(ctx, '#target');
+  await bidi.send('input.performActions', { context: ctx, actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' },
+    actions: [{ type: 'pointerMove', x: finger.x, y: finger.y }, { type: 'pointerDown', button: 0 }, { type: 'pause', duration: 800 },
+      { type: 'pointerUp', button: 0 }] }] });
+  await bidi.send('input.releaseActions', { context: ctx });
+  const touched = await shownWindow();
+  check('a long press with a finger opens the preview and the tab stays put',
+    touched && (await evalPage('location.pathname')) === '/host.html', touched?.url || '');
+  await key(ESCAPE);
 
   await openHost();
   const c = await centerIn(ctx, '#target');

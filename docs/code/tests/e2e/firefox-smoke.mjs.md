@@ -11,4 +11,8 @@ does not pick it up.
 - BiDi input aimed at the top-level context stops at a cross-origin (out-of-process) iframe element; the event never reaches the
   frame. The in-preview click is therefore sent to the frame's own context. That click navigates the preview and the context is
   replaced mid-action, so the error from that call is ignored and the result is judged by the frame's new title.
-- First run: Firefox 159.0.1 on prisma-vm, 8/8 (2026-11-26).
+- The profile turns the proxy off (`network.proxy.type: 0`): the fixtures are local, and a proxy from the environment would be asked
+  for `*.test`.
+- Touch is real too: a BiDi pointer of type `touch`, held on a link.
+- First run: Firefox 159.0.1 on prisma-vm, 8/8 (2026-11-26). With the touch, strict-policy, redirect and pushState cases: Firefox
+  162.0 on Linux (conda-forge build), 12/12 (2026-12-22).
