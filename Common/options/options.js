@@ -64,6 +64,10 @@ function readSettings() {
   const items = { theme: themeChoice, touchLongPress: field('touchLongPress').checked,
     closeKey: closeKeyInput.textContent || closeKeyInput.dataset.placeholder };
   for (const [id, key] of Object.entries(FIELDS)) items[key] = field(id).value.trim();
+  // A bare number is pixels; CSS would ignore it without a unit.
+  for (const key of ['userWidth', 'userHeight', 'userTop', 'userLeft']) {
+    if (/^\d+(\.\d+)?$/.test(items[key])) items[key] += 'px';
+  }
   items.duration = parseInt(items.duration, 10);
   return items;
 }

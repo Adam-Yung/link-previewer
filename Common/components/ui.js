@@ -466,7 +466,8 @@ function onFrameMessage(request) {
       closePreview();
       break;
     case message.iFrameHasFocus:
-      if (!preview.hidden) scrollLock(true);
+      // Wheel scrolling over the pocket window is locked while the mouse is over it (wireWindow), and a modal preview locks the
+      // page anyway. Focus alone locks nothing: a finger or the keyboard gives no "left the window" event to unlock on.
       break;
   }
 }

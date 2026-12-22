@@ -17,6 +17,7 @@ The rebuild described in `docs/decisions/revamp-3.md`. Version number to be deci
 
 * Firefox rewrites headers only for the preview frame and what is nested in it; the host page's other frames are no longer touched
 * Messages from the preview frame carry a per-load token, and the background takes set-up messages only from a tab's top frame, so no other frame in the tab can steer or start a preview
+* Events a page synthesises itself can never open a preview, and a frame nested inside the previewed page cannot pose as the preview
 * No web-accessible resources and no stylesheet injected into pages: a site can no longer detect the extension by probing for its files
 * Header rules are removed when the page is left (`pagehide`), not only when the preview is closed
 

@@ -18,7 +18,8 @@ listeners are registered only while at least one tab has a preview open.
 - **Host `pushState`.** MV2 senders have no `documentId`. Each preview has a `previewId` made by the page; on a URL change the
   background asks frame 0 `isPreviewAlive` and keeps the preview only if the answer names the same id. A new document has no
   preview, or another id: fail closed.
-- `prepareToPreview`/`clearPreview` only from frame 0; relays only from sub-frames, as on Chrome.
+- `prepareToPreview`/`clearPreview` only from frame 0. Relays only from the preview iframe's own `frameId`, which is stricter than
+  Chrome (where the sender's parent is unknown and the content script's direct-child check does that job).
 - `browser.contextMenus` is guarded: Firefox for Android has no context-menu API, and the background must still load there.
 - A tab that navigates or closes loses its preview; the listeners go when the last preview does.
 - Verified in Firefox 162 desktop against the local fixtures (12/12, 2026-12-22). Not verified: Firefox for Android itself, and

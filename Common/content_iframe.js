@@ -6,7 +6,9 @@
  * keeps its name across navigations, so every document loaded into the preview sees it.
  */
 function previewFrameToken() {
-  if (window.self === window.top) return null;
+  // Only the preview iframe itself, a direct child of the tab's page. The previewed page can read its own window.name and give it
+  // to a frame nested inside it; such a frame must not be able to report a location in the preview's name.
+  if (window.self === window.top || window.parent !== window.top) return null;
   let name = '';
   try {
     name = window.name;

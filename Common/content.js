@@ -128,6 +128,7 @@ function listenToPress(listen) {
 }
 
 function onPointerDown(e) {
+  if (!e.isTrusted) return; // a page's own synthetic events never open a preview: that would turn header rewriting on unasked
   armPreview(); // a preview whose opening press never reported its release still becomes usable
   cancelPress();
   const link = pressableLink(e);
@@ -164,7 +165,8 @@ function onPointerUp(e) {
     endPress();
     const until = performance.now() + AFTER_PRESS_MS;
     swallowClickUntil = until;
-    suppressMenuUntil = until;
+    // Only a finger or pen hold raises a menu of its own; a right-click after a mouse press is the user's.
+    if (p.pointerType !== 'mouse') suppressMenuUntil = until;
     // After the click this release may produce has been dispatched.
     setTimeout(armPreview, 30);
     return;
@@ -192,6 +194,7 @@ function onSelectStart(e) {
  * is cancelled, and its arrival counts as the end of the hold: the platform's own long-press timing (and haptics) apply.
  */
 function onContextMenu(e) {
+  if (!e.isTrusted) return;
   if (press && press.pointerType !== 'mouse') {
     swallow(e);
     fireHold();
@@ -223,17 +226,25 @@ function previewOnModifierClick(href, p) {
  * modifier + Enter previews from the keyboard. On a disabled site nothing is intercepted.
  */
 function onClick(e) {
+  if (!e.isTrusted) return;
   const p = takeModifierPress();
-  if (isClickOfOpeningPress(e) || state.isCurrentSiteDisabled || isInsideOwnUi(e)) return;
+  if (isInsideOwnUi(e) || isClickOfOpeningPress(e) || state.isCurrentSiteDisabled) return;
   const link = linkFromEvent(e);
   const isOpen = Boolean(state.preview) && !state.preview.hidden;
-  if (link && (isOpen || e[settings.modifier])) {
+  if (link && wantsPreview(e, isOpen)) {
     swallow(e);
     if (isOpen) navigatePreview(link.href);
     else previewOnModifierClick(link.href, p);
     return;
   }
   if (!isOpen) discardSpeculativePreview();
+}
+
+// Modifier + click always asks for a preview. While one is open a plain click on a host link steers it; Ctrl/Cmd/Shift/Alt-click
+// keep their browser meaning (new tab, new window, download).
+function wantsPreview(e, isOpen) {
+  if (e[settings.modifier]) return true;
+  return isOpen && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
 }
 
 // The modifier press this click completes, if there is one; the click takes it over from the pointer events.

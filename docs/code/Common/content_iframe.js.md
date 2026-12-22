@@ -4,7 +4,9 @@ Injected into every frame (`all_frames`, `document_start`), active only in the t
 
 - **Recognition.** The preview iframe's `window.name` is `FRAME_NAME_PREFIX` + token + `.` + counter, set by `ui.js`. A frame's name
   survives its navigations, so the script finds it again after every load inside the preview. Every message carries the token and
-  the host page drops any other. In every other frame the script returns at once.
+  the host page drops any other. In every other frame the script returns at once. The frame must also be a direct child of the tab's
+  page (`window.parent === window.top`): the previewed page can read its own name and give it to a frame nested inside it, which
+  could otherwise report a false location for the address bar. Test: `tests/unit/frame-script.test.mjs`.
 - **Location reports** (`frameLocation`): `load` at start (this is how the host page learns the URL after redirects, and that the
   frame was not refused), `push`/`replace` when the page routes in place, `leaving` on `pagehide`. The isolated world cannot see the page's `pushState`
   calls, so the URL is compared on `popstate`, `hashchange`, the Navigation API's `currententrychange` where it exists, and shortly

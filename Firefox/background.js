@@ -104,9 +104,9 @@ function stopPreview(tabId) {
 // Messages from the previewed document that the background passes on to the page hosting the preview: the two cannot talk directly.
 const RELAYED = new Set([message.iFrameHasFocus, message.updatePreviewUrl, message.frameLocation, message.closePreviewFromIframe]);
 
-// Only a sub-frame of a tab with a preview is relayed, only the known fields, and only to the tab's top frame.
-function relayToPage(tabId, request) {
-  if (!previewingTabs.has(tabId)) return;
+// Only the preview iframe of a tab with a preview is relayed, only the known fields, and only to the tab's top frame.
+function relayToPage(tabId, request, frameId) {
+  if (!previewingTabs.get(tabId)?.frames.has(frameId)) return; // the preview iframe itself, not a frame nested in it
   const relayed = { action: request.action, token: String(request.token || '') };
   if (typeof request.url === 'string') relayed.url = request.url;
   if (typeof request.kind === 'string') relayed.kind = request.kind;
@@ -123,7 +123,7 @@ browser.runtime.onMessage.addListener((request, sender, sendResponse) => {
   } else if (request.action === message.clearPreview && fromPage) {
     stopPreview(tabId);
   } else if (RELAYED.has(request.action) && !fromPage) {
-    relayToPage(tabId, request);
+    relayToPage(tabId, request, sender.frameId);
   }
 });
 

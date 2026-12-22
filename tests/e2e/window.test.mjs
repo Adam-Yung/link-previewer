@@ -297,3 +297,21 @@ test('a message from a frame that is not the preview cannot steer the preview', 
   assert.match(w.url, /target\.test.*\/page\.html$/, 'address bar still shows the real preview');
   assert.equal(w.canGoBack, false);
 });
+
+test('events the page makes up itself never open a preview', async () => {
+  const page = await openHost();
+  // Liveness: a real press opens one here, so a "nothing happened" below is the extension declining, not being absent.
+  await open(page);
+  await page.key('Escape');
+  assert.ok(await waitUntil(async () => !(await previewState(page)).open));
+  await page.eval(`(() => {
+    const link = document.querySelector('#plain');
+    link.addEventListener('click', (e) => e.preventDefault());
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, shiftKey: true, button: 0 }));
+    document.querySelector('#target').dispatchEvent(new PointerEvent('pointerdown',
+      { bubbles: true, composed: true, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+  })()`);
+  await sleep(HOLD_MS + 300);
+  assert.equal((await previewState(page)).open, false);
+  assert.equal((await env.worker.eval('chrome.declarativeNetRequest.getSessionRules()')).length, 0, 'no header rules');
+});

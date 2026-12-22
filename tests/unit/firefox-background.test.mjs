@@ -146,6 +146,13 @@ test('only the top frame can start a preview; frame messages are relayed to it a
   fromFrame({ action: env.message.updatePreviewUrl, url: 'https://evil.test/' });
   assert.equal(env.api.calls.tabsSendMessage.length, 0, 'no preview, no relay');
   env.prepare();
+  fromFrame({ action: env.message.updatePreviewUrl, token: 't.1', url: 'https://evil.test/' });
+  assert.equal(env.api.calls.tabsSendMessage.length, 0, 'a frame not yet seen loading the preview is not relayed');
+  env.responseHeadersListener(env.frameRequest());
+  // A frame nested in the previewed page can copy the preview frame's name, but not its frame id.
+  env.api.runtime.onMessage.fire({ action: env.message.updatePreviewUrl, token: 't.1', url: 'https://evil.test/' },
+    { tab: { id: 7 }, url: TARGET, frameId: PREVIEW_FRAME + 1 }, () => {});
+  assert.equal(env.api.calls.tabsSendMessage.length, 0, 'a nested frame is not relayed');
   fromFrame({ action: env.message.updatePreviewUrl, token: 't.1', url: 'https://target.test/page2', junk: true });
   await flush();
   assert.deepEqual(env.api.calls.tabsSendMessage.at(-1),

@@ -30,6 +30,8 @@ Builds, navigates and closes the preview window. One record, `state.preview`, ho
 - Image URLs (by extension) render as `<img>`; if that fails, the URL is retried as a page.
 
 ## Layout and closing
+- Scroll lock: a modal preview locks the page; the pocket window locks it only while the mouse is over it. Focus moving into the
+  frame locks nothing, since touch and keyboard give no matching "left" event and the page would stay locked.
 - `applyLayout()` picks the layout (`sizing.js`) and is run again on viewport changes (rotation, split screen); a sheet becomes a
   window on a wider screen and back.
 - `onPreviewKey()` listens in the capture phase and stops the close key from reaching the page (a page's own Escape handler would
