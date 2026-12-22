@@ -1,6 +1,6 @@
-## [Unreleased]
+## [3.0.0] - 2026-12-22
 
-The rebuild described in `docs/decisions/revamp-3.md`. Version number to be decided at release.
+The rebuild described in `docs/decisions/revamp-3.md`.
 
 ### Added
 
@@ -34,6 +34,8 @@ The rebuild described in `docs/decisions/revamp-3.md`. Version number to be deci
 * The close key no longer also triggers the host page's own handler for that key
 * Firefox: a host page that rewrites its URL (pushState) keeps its preview
 * Closing a preview returns keyboard focus to where it was
+* Ctrl/Cmd/Shift/Alt-click on a page's link keeps its browser meaning while a preview is open
+* A size or position typed in the settings without a unit is saved as pixels
 
 ### Changed
 

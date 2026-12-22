@@ -1,6 +1,6 @@
 # Testing
 
-> Verified: 2026-12-22 18:30 · Sources: `scripts/verify.sh`, `tests/helpers/sandbox.mjs`, `tests/e2e/lib/browser.mjs`, `tests/e2e/lib/harness.mjs`, `tests/e2e/measure.mjs`, `tests/e2e/firefox-smoke.mjs`, `package.json`, `.github/workflows/test.yml`
+> Verified: 2026-12-22 15:47 · Sources: `scripts/verify.sh`, `tests/helpers/sandbox.mjs`, `tests/e2e/lib/browser.mjs`, `tests/e2e/lib/harness.mjs`, `tests/e2e/measure.mjs`, `tests/e2e/firefox-smoke.mjs`, `package.json`, `.github/workflows/test.yml`
 
 Everything runs offline against local pages; nothing is downloaded at test time.
 
@@ -8,8 +8,9 @@ Everything runs offline against local pages; nothing is downloaded at test time.
 - `scripts/owner/install-deps.sh --run` installs the linter (dev only).
 - e2e needs a Chrome binary: Chrome for Testing from the Playwright cache (`~/Library/Caches/ms-playwright/chromium-*`), or any Chrome
   in `LP_CHROME`, including an installed Google Chrome (`/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). It runs
-  headless with a throwaway profile. On Linux the Playwright cache is `~/.cache/ms-playwright` or `/opt/pw-browsers`; as root
-  (containers) `--no-sandbox` is added for you.
+  headless with a throwaway profile. Not on the owner's Mac: its managed Google Chrome 159 freezes within 10 s of a headless launch,
+  with an empty extension too (2026-12-22); run the suite on prisma-vm there. On Linux the Playwright cache is `~/.cache/ms-playwright` or
+  `/opt/pw-browsers`; as root (containers) `--no-sandbox` is added for you.
 - The Firefox smoke test needs a Firefox binary (`/Applications/Firefox.app`, or `LP_FIREFOX`); headless, throwaway profile. Any
   recent desktop build works, the conda-forge `firefox` package included.
 - The build needs `jq`, `zip` and `rsync` on the path.

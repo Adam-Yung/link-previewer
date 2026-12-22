@@ -1,6 +1,6 @@
 # Performance
 
-> Verified: 2026-12-22 18:30 · Sources: `tests/e2e/measure.mjs`, `Common/content.js`, `Common/components/ui.js`, `Common/components/parentPage.js`
+> Verified: 2026-12-22 15:47 · Sources: `tests/e2e/measure.mjs`, `Common/content.js`, `Common/components/ui.js`, `Common/components/parentPage.js`
 
 Measured with `node tests/e2e/measure.mjs 8` on the real extension in Chrome for Testing (headless, Apple Silicon laptop), against the
 local fixture sites. Medians of 8 runs (5 for style cost). Local pages have no DNS or TLS cost, so connection set-up savings do not show

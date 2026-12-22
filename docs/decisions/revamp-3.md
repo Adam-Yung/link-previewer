@@ -93,3 +93,8 @@ All entries 2026-12-22, from one work session asked to rebuild for reliability, 
 - **What:** `package.json` stays at 2.4.0; the changes are under "Unreleased" in `CHANGELOG`.
 - **Why:** 2.4.0 is tagged but not yet submitted to the stores, and the touch change alters a default gesture: whether this ships
   as 3.0.0, and whether 2.4.0 goes out first, is a release call.
+
+## Released as 3.0.0 (2026-12-22)
+- **What:** the rebuild ships as 3.0.0. The owner asked to "update the version number and create a release on github"; the number was
+  picked by the session, from the name the rebuild already had in these docs.
+- **Why a major version:** a long touch now replaces the browser's link menu by default, and there is a new permission.
