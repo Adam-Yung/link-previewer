@@ -56,6 +56,10 @@ function launchFirefox() {
   // localDomains maps the fixture hosts to 127.0.0.1, as Chrome's host-resolver rule does in the Chrome suite.
   const prefs = {
     'network.dns.localDomains': 'host.test,target.test,other.test',
+    'network.proxy.type': 0, // the fixtures are local; a proxy from the environment would be asked for *.test
+    'media.gmp-manager.updateEnabled': false,
+    'extensions.update.enabled': false,
+    'services.settings.server': 'data:,#remote-settings-dummy/v1',
     'network.trr.mode': 5,
     'browser.shell.checkDefaultBrowser': false,
     'browser.startup.homepage_override.mstone': 'ignore',

@@ -21,6 +21,13 @@ export function findChrome() {
   return null;
 }
 
+// LP_CHROME_ARGS adds flags (space separated). Chrome refuses to run sandboxed as root (containers, CI), so root gets --no-sandbox.
+function extraArgs() {
+  const args = (process.env.LP_CHROME_ARGS || '').split(' ').filter(Boolean);
+  if (process.getuid?.() === 0) args.push('--no-sandbox', '--disable-dev-shm-usage');
+  return args;
+}
+
 export async function launchBrowser(extensionDir) {
   const bin = findChrome();
   if (!bin) throw new Error('Chrome not found (install Chrome for Testing via Playwright, or set LP_CHROME)');
@@ -36,8 +43,10 @@ export async function launchBrowser(extensionDir) {
     '--disable-component-update',
     '--disable-sync',
     '--ignore-certificate-errors',
+    '--no-proxy-server', // the fixtures are local; a proxy from the environment would be asked for *.test
     '--host-resolver-rules=MAP *.test 127.0.0.1',
     '--window-size=1280,900',
+    ...extraArgs(),
   ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   const cdp = new Cdp(proc.stdio[3], proc.stdio[4]);
   await cdp.send('Extensions.loadUnpacked', { path: extensionDir });
