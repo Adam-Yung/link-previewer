@@ -1,6 +1,6 @@
-// options.js
+// options.js: the settings page. Shown as the toolbar popup, and as a full page from the browser's add-on manager (the only way in on
+// some Android browsers). Defaults come from shared.js, the same list the content scripts use.
 
-// --- DOM Elements ---
 const form = document.getElementById('settings-form');
 const themeToggle = document.getElementById('theme-toggle');
 const saveButton = document.getElementById('save-button');
@@ -8,245 +8,167 @@ const resetButton = document.getElementById('reset-button');
 const siteEnableToggle = document.getElementById('site-enable-toggle');
 const currentHostnameSpan = document.getElementById('current-hostname');
 const closeKeyInput = document.getElementById('closeKey');
-// Reference to the scrollable content area
-const contentWrapper = document.querySelector('.content-wrapper');
+const sitesList = document.getElementById('disabled-sites-list');
 
-// --- Global State ---
+const DIMENSION_PATTERN = /^\d+(\.\d+)?(px|%|vw|vh|vmin|vmax)?$/;
+// Form field id -> stored setting, for the plain value fields.
+const FIELDS = { duration: 'duration', modifier: 'modifier', width: 'userWidth', height: 'userHeight', userTop: 'userTop',
+  userLeft: 'userLeft', loadingAnimation: 'loadingAnimation' };
+
 let currentHostname = '';
-
-// --- Default Settings ---
-const defaults = {
-    duration: 500,
-    modifier: 'shiftKey',
-    theme: 'auto',
-    closeKey: 'Escape',
-    userWidth: '40%',
-    userHeight: '80%',
-    userTop: '10%',
-    userLeft: '50%',
-    isExpanded: false,
-    disabledSites: [], // Now an array of hostnames
-    loadingAnimation: 'blue' // Default loading animation
-};
-
 // The stored choice: 'auto' until the user flips the theme switch.
-let themeChoice = defaults.theme;
+let themeChoice = DEFAULT_SETTINGS.theme;
+
+const field = (id) => document.getElementById(id);
 
 /**
- * Applies a theme choice ('auto', 'light' or 'dark') to the options page.
+ * Applies a theme choice ('auto', 'light' or 'dark') to the settings page.
  */
 function applyTheme(theme) {
-    themeChoice = theme;
-    const isDark = resolveTheme(theme) === 'dark';
-    document.body.className = isDark ? 'dark-theme' : 'light-theme';
-    document.documentElement.className = isDark ? 'dark-theme' : '';
-    themeToggle.checked = isDark;
+  themeChoice = theme;
+  const isDark = resolveTheme(theme) === 'dark';
+  document.body.className = isDark ? 'dark-theme' : 'light-theme';
+  document.documentElement.classList.toggle('dark-theme', isDark);
+  themeToggle.checked = isDark;
+}
+
+function flash(button, className) {
+  button.classList.add(className);
+  setTimeout(() => button.classList.remove(className), 2000);
 }
 
 /**
- * Saves the general settings.
- * @param {Event} e - The form submission event.
+ * Marks invalid fields and returns whether the form can be saved.
  */
+function validate() {
+  let valid = true;
+  const mark = (input, ok) => {
+    input.classList.toggle('input-error', !ok);
+    valid &&= ok;
+  };
+  for (const id of ['width', 'height', 'userTop', 'userLeft']) mark(field(id), DIMENSION_PATTERN.test(field(id).value.trim()));
+  const duration = parseInt(field('duration').value, 10);
+  mark(field('duration'), duration >= 100 && duration <= 10000);
+  return valid;
+}
+
+function showSettings(items) {
+  for (const [id, key] of Object.entries(FIELDS)) field(id).value = items[key];
+  field('touchLongPress').checked = Boolean(items.touchLongPress);
+  closeKeyInput.textContent = items.closeKey;
+  closeKeyInput.dataset.placeholder = items.closeKey;
+  applyTheme(items.theme);
+}
+
+function readSettings() {
+  const items = { theme: themeChoice, touchLongPress: field('touchLongPress').checked,
+    closeKey: closeKeyInput.textContent || closeKeyInput.dataset.placeholder };
+  for (const [id, key] of Object.entries(FIELDS)) items[key] = field(id).value.trim();
+  items.duration = parseInt(items.duration, 10);
+  return items;
+}
+
 function saveOptions(e) {
   e.preventDefault();
-  if (saveButton.classList.contains('is-saved')) return;
-
-  const dimensionPattern = /^\d+(\.\d+)?(px|%|vw|vh|vmin|vmax)?$/;
-  const dimensionInputs = ['width', 'height', 'userTop', 'userLeft'];
-  let hasError = false;
-
-  dimensionInputs.forEach(id => {
-    const input = document.getElementById(id);
-    if (!dimensionPattern.test(input.value.trim())) {
-      input.classList.add('input-error');
-      hasError = true;
-    } else {
-      input.classList.remove('input-error');
-    }
-  });
-
-  const durationInput = document.getElementById('duration');
-  const durationValue = parseInt(durationInput.value, 10);
-  if (isNaN(durationValue) || durationValue < 100 || durationValue > 10000) {
-    durationInput.classList.add('input-error');
-    hasError = true;
-  } else {
-    durationInput.classList.remove('input-error');
-  }
-
-  if (hasError) return;
-
-  const keyToSave = closeKeyInput.textContent || closeKeyInput.dataset.placeholder;
-
-  const generalSettings = {
-    duration: durationValue,
-    modifier: document.getElementById('modifier').value,
-    theme: themeChoice,
-    closeKey: keyToSave,
-    userWidth: document.getElementById('width').value,
-    userHeight: document.getElementById('height').value,
-    userTop: document.getElementById('userTop').value,
-    userLeft: document.getElementById('userLeft').value,
-    loadingAnimation: document.getElementById('loadingAnimation').value
-  };
-
-  chrome.storage.local.get('disabledSites').then(data => {
-      const fullSettings = {
-          ...generalSettings,
-          disabledSites: data.disabledSites || []
-      };
-
-      chrome.storage.local.set(fullSettings).then(() => {
-        saveButton.classList.add('is-saved');
-        setTimeout(() => {
-            saveButton.classList.remove('is-saved');
-        }, 2000);
-      }, (error) => {
-        console.error("Error saving settings:", error);
-      });
-  });
+  if (saveButton.classList.contains('is-saved') || !validate()) return;
+  chrome.storage.local.set(readSettings()).then(() => flash(saveButton, 'is-saved'),
+    (error) => console.error('Error saving settings:', error));
 }
 
 /**
- * Resets the form fields to their default values without saving.
- * @param {Event} e - The click event.
+ * Puts every setting back to its default, saved at once. The list of disabled sites is not a setting of that kind and stays; this
+ * site is switched back on.
  */
 function resetSettings(e) {
-    e.preventDefault();
-    if (resetButton.classList.contains('is-reset')) return;
-
-    // Populate the form with default values
-    document.getElementById('duration').value = defaults.duration;
-    document.getElementById('modifier').value = defaults.modifier;
-    closeKeyInput.textContent = defaults.closeKey;
-    document.getElementById('width').value = defaults.userWidth;
-    document.getElementById('height').value = defaults.userHeight;
-    document.getElementById('userTop').value = defaults.userTop;
-    document.getElementById('userLeft').value = defaults.userLeft;
-    document.getElementById('loadingAnimation').value = defaults.loadingAnimation;
-
-    applyTheme(defaults.theme);
-
-    // Re-enable site as default
-    siteEnableToggle.checked = true;
-    handleSiteToggle();
-
-    // Save defaults to storage
-    chrome.storage.local.set({
-        duration: defaults.duration,
-        modifier: defaults.modifier,
-        theme: defaults.theme,
-        closeKey: defaults.closeKey,
-        userWidth: defaults.userWidth,
-        userHeight: defaults.userHeight,
-        userTop: defaults.userTop,
-        userLeft: defaults.userLeft,
-        isExpanded: defaults.isExpanded,
-        loadingAnimation: defaults.loadingAnimation
-    });
-
-    // Trigger visual feedback
-    resetButton.classList.add('is-reset');
-    setTimeout(() => {
-        resetButton.classList.remove('is-reset');
-    }, 2000);
+  e.preventDefault();
+  if (resetButton.classList.contains('is-reset')) return;
+  const defaults = defaultSettings();
+  delete defaults.disabledSites;
+  showSettings(defaults);
+  validate();
+  chrome.storage.local.set(defaults);
+  if (currentHostname) setSiteDisabled(currentHostname, false);
+  flash(resetButton, 'is-reset');
 }
 
-
-/**
- * Handles the logic for the site-specific enable/disable toggle.
- */
-function handleSiteToggle() {
-    if (!currentHostname) return;
-
-    chrome.storage.local.get({ disabledSites: [] }).then(data => {
-        let disabledSites = data.disabledSites;
-        const isCurrentlyDisabled = disabledSites.includes(currentHostname);
-
-        if (siteEnableToggle.checked) { // User wants to ENABLE it
-            if (isCurrentlyDisabled) {
-                disabledSites = disabledSites.filter(site => site !== currentHostname);
-            }
-        } else { // User wants to DISABLE it
-            if (!isCurrentlyDisabled) {
-                disabledSites.push(currentHostname);
-            }
-        }
-        
-        chrome.storage.local.set({ disabledSites });
-    });
-}
-
-
-/**
- * Restores all saved settings from storage and populates the form and toggle.
- */
-function restoreOptions() {
-  chrome.tabs.query({ active: true, currentWindow: true }).then(tabs => {
-    if (tabs[0] && tabs[0].url) {
-        try {
-            const url = new URL(tabs[0].url);
-            if (url.protocol.startsWith('http')) {
-                 currentHostname = url.hostname;
-                 currentHostnameSpan.textContent = url.hostname;
-            } else {
-                currentHostnameSpan.textContent = 'this page';
-                document.querySelector('.site-toggle-container').style.display = 'none';
-            }
-        } catch (e) {
-            console.warn("Could not parse URL for current tab:", tabs[0].url);
-            currentHostnameSpan.textContent = 'this page';
-            document.querySelector('.site-toggle-container').style.display = 'none';
-        }
-    }
-
-    chrome.storage.local.get(defaults).then(items => {
-        document.getElementById('duration').value = items.duration;
-        document.getElementById('modifier').value = items.modifier;
-        
-        closeKeyInput.textContent = items.closeKey;
-        closeKeyInput.dataset.placeholder = items.closeKey;
-
-        document.getElementById('width').value = items.userWidth;
-        document.getElementById('height').value = items.userHeight;
-        document.getElementById('userTop').value = items.userTop;
-        document.getElementById('userLeft').value = items.userLeft;
-        document.getElementById('loadingAnimation').value = items.loadingAnimation;
-        applyTheme(items.theme);
-
-        if (currentHostname) {
-            const isSiteDisabled = items.disabledSites.includes(currentHostname);
-            siteEnableToggle.checked = !isSiteDisabled;
-        }
-    });
+function setSiteDisabled(hostname, disabled) {
+  return chrome.storage.local.get({ disabledSites: [] }).then(({ disabledSites }) => {
+    const sites = disabledSites.filter((site) => site !== hostname);
+    if (disabled) sites.push(hostname);
+    return chrome.storage.local.set({ disabledSites: sites });
   });
 }
 
-// --- Event Listeners ---
+function showDisabledSites(sites) {
+  sitesList.textContent = '';
+  for (const site of [...sites].sort()) {
+    const item = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = site;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'site-remove';
+    remove.textContent = 'Enable';
+    remove.setAttribute('aria-label', `Enable Link Previewer on ${site}`);
+    remove.addEventListener('click', () => setSiteDisabled(site, false));
+    item.append(name, remove);
+    sitesList.appendChild(item);
+  }
+  document.getElementById('disabled-sites-count').textContent = sites.length ? `(${sites.length})` : '';
+  document.getElementById('disabled-sites-empty').hidden = sites.length > 0;
+  if (currentHostname) siteEnableToggle.checked = !sites.includes(currentHostname);
+}
+
+/**
+ * The site switch is for the page the popup was opened on. Opened as a page of its own there is no such site, and it is hidden.
+ */
+async function findCurrentSite() {
+  const ownTab = await chrome.tabs.getCurrent().catch(() => undefined);
+  if (ownTab) document.documentElement.classList.add('is-page');
+  const [tab] = ownTab ? [] : await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+  let url = null;
+  try {
+    url = new URL(tab?.url);
+  } catch {
+    // No tab, or a page whose address the extension is not told.
+  }
+  if (url && /^https?:$/.test(url.protocol)) {
+    currentHostname = url.hostname;
+    currentHostnameSpan.textContent = url.hostname;
+  } else {
+    document.querySelector('.site-toggle-container').hidden = true;
+    document.querySelector('.separator').hidden = true;
+  }
+}
+
+async function restoreOptions() {
+  await findCurrentSite();
+  const items = await chrome.storage.local.get(defaultSettings());
+  showSettings(items);
+  showDisabledSites(items.disabledSites);
+}
+
 document.addEventListener('DOMContentLoaded', restoreOptions);
 form.addEventListener('submit', saveOptions);
 resetButton.addEventListener('click', resetSettings);
-themeToggle.addEventListener('change', (e) => {
-    applyTheme(e.target.checked ? 'dark' : 'light');
+themeToggle.addEventListener('change', (e) => applyTheme(e.target.checked ? 'dark' : 'light'));
+siteEnableToggle.addEventListener('change', () => {
+  if (currentHostname) setSiteDisabled(currentHostname, !siteEnableToggle.checked);
 });
-siteEnableToggle.addEventListener('change', handleSiteToggle);
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.disabledSites) showDisabledSites(changes.disabledSites.newValue || []);
+});
 
-// --- Key Capture Logic ---
+// --- Close key capture: focus the field, press a key ---
 closeKeyInput.addEventListener('keydown', (e) => {
-    e.preventDefault();
-    let key = e.key;
-    if (key === ' ') {
-        key = 'Space';
-    }
-    closeKeyInput.textContent = key;
-    closeKeyInput.blur(); 
+  e.preventDefault();
+  closeKeyInput.textContent = e.key === ' ' ? 'Space' : e.key;
+  closeKeyInput.blur();
 });
 closeKeyInput.addEventListener('focus', () => {
-    closeKeyInput.dataset.placeholder = closeKeyInput.textContent;
-    closeKeyInput.textContent = '';
+  closeKeyInput.dataset.placeholder = closeKeyInput.textContent;
+  closeKeyInput.textContent = '';
 });
 closeKeyInput.addEventListener('blur', () => {
-    if (!closeKeyInput.textContent) {
-        closeKeyInput.textContent = closeKeyInput.dataset.placeholder;
-    }
+  if (!closeKeyInput.textContent) closeKeyInput.textContent = closeKeyInput.dataset.placeholder;
 });

@@ -90,6 +90,12 @@ export function fakeExtensionApi(persisted = {}) {
         return api.tabs.reply(tabId, msg, options);
       },
     },
+    contextMenus: {
+      items: [],
+      onClicked: event(),
+      removeAll: (callback) => { api.contextMenus.items.length = 0; callback?.(); },
+      create: (item) => { api.contextMenus.items.push(item); },
+    },
     webRequest: {
       onBeforeSendHeaders: event(),
       onHeadersReceived: event(),
@@ -101,6 +107,7 @@ export function fakeExtensionApi(persisted = {}) {
 // files: repo-relative paths, loaded in order. names: top-level bindings to return. globals: extra globals (document, window, ...).
 export function loadScripts(files, names, globals = {}, persisted = {}) {
   const api = fakeExtensionApi(persisted);
+  if (globals.noContextMenus) delete api.contextMenus;
   const context = vm.createContext({
     chrome: api,
     browser: api,

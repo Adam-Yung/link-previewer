@@ -140,7 +140,10 @@ test('escape closes the preview and restores the host page', async () => {
 async function pressInFrame(frame, selector, init) {
   await frame.eval(`(() => {
     const el = document.querySelector(${JSON.stringify(selector)});
-    el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, ...${JSON.stringify(init)} }));
+    const init = { bubbles: true, cancelable: true, composed: true, ...${JSON.stringify(init)} };
+    el.dispatchEvent(new MouseEvent('mousedown', init));
+    el.dispatchEvent(new MouseEvent('mouseup', init));
+    el.dispatchEvent(new MouseEvent(init.button === 0 ? 'click' : 'auxclick', init));
   })()`);
 }
 

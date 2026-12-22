@@ -18,6 +18,6 @@ test('an explicit choice wins over the system', () => {
 });
 
 test('the default theme is auto', () => {
-  const { settings } = loadScripts(['Common/components/global.js'], ['settings']);
+  const { settings } = loadScripts(['Common/components/shared.js', 'Common/components/global.js'], ['settings']);
   assert.equal(settings.theme, 'auto');
 });

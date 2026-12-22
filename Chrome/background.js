@@ -80,7 +80,7 @@ function syncRules() {
     const change = addRules.length ? { removeRuleIds, addRules } : { removeRuleIds };
     await chrome.declarativeNetRequest.updateSessionRules(change);
     log(`[BACKGROUND] Header rules now cover tabs: ${[...previewingTabs.keys()].join(', ') || 'none'}`);
-  }).catch((error) => log(`[BACKGROUND] Rule update failed: ${error}`, LOGGING.ERROR));
+  }).catch((error) => log(`[BACKGROUND] Rule update failed: ${error}`, 'error'));
 }
 
 function persistPreviewingTabs() {
@@ -99,13 +99,16 @@ function stopPreview(tabId) {
   syncRules();
 }
 
-// Messages the background only forwards to the tab's top frame (between the preview iframe and the page hosting it).
-const RELAYED = new Set([message.iFrameHasFocus, message.focusPreview, message.updatePreviewUrl, message.closePreviewFromIframe]);
+// Messages from the previewed document that the background passes on to the page hosting the preview: the two cannot talk directly.
+const RELAYED = new Set([message.iFrameHasFocus, message.updatePreviewUrl, message.frameLocation, message.closePreviewFromIframe]);
 
-function relayToTab(tabId, request) {
-  const relayed = { action: request.action };
-  if (request.url) relayed.url = request.url;
-  chrome.tabs.sendMessage(tabId, relayed);
+// Only a sub-frame of a tab with a preview is relayed, only the known fields, and only to the tab's top frame.
+function relayToPage(tabId, request) {
+  if (!previewingTabs.has(tabId)) return;
+  const relayed = { action: request.action, token: String(request.token || '') };
+  if (typeof request.url === 'string') relayed.url = request.url;
+  if (typeof request.kind === 'string') relayed.kind = request.kind;
+  chrome.tabs.sendMessage(tabId, relayed, { frameId: 0 }).catch(() => {});
 }
 
 // The worker may have been woken by the very event that ends a preview, so every handler that reads previewingTabs waits for the
@@ -122,27 +125,45 @@ const restored = new Promise((resolve) => {
 });
 const afterRestore = (fn) => (...args) => { restored.then(() => fn(...args)); };
 
+// A "Preview link" item in the link context menu: a trigger that works where a page swallows mouse events, and one that can be
+// found without reading the manual. Not every browser has context menus (Android).
+const MENU_ID = 'preview-link';
+
+function installContextMenu() {
+  if (!chrome.contextMenus) return;
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: MENU_ID, title: 'Preview link', contexts: ['link'] });
+  });
+}
+
+chrome.contextMenus?.onClicked.addListener((info, tab) => {
+  if (info.menuItemId !== MENU_ID || !tab?.id || !isWebUrl(info.linkUrl)) return;
+  chrome.tabs.sendMessage(tab.id, { action: message.previewLink, url: info.linkUrl }, { frameId: 0 }).catch(() => {});
+});
+
 chrome.runtime.onInstalled.addListener(afterRestore(() => {
   previewingTabs.clear();
   persistPreviewingTabs();
   syncRules();
+  installContextMenu();
 }));
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (!sender.tab) return;
   const tabId = sender.tab.id;
-  if (request.action === message.prepareToPreview) {
+  const fromPage = sender.frameId === 0;
+  if (request.action === message.prepareToPreview && fromPage) {
     afterRestore(() => {
       startPreview(tabId, sender.url || sender.tab.url, request.speculative, sender.documentId);
       sendResponse({ ready: true });
     })();
     return true; // answered asynchronously
   }
-  if (request.action === message.clearPreview) {
+  if (request.action === message.clearPreview && fromPage) {
     afterRestore(stopPreview)(tabId);
     return;
   }
-  if (RELAYED.has(request.action)) relayToTab(tabId, request);
+  if (RELAYED.has(request.action) && !fromPage) afterRestore(relayToPage)(tabId, request);
 });
 
 /**

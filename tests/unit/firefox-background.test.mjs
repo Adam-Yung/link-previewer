@@ -1,13 +1,23 @@
 import assert from 'node:assert';
 import { test } from 'node:test';
-import { loadScripts } from '../helpers/sandbox.mjs';
+import { flush, loadScripts } from '../helpers/sandbox.mjs';
+
+const TARGET = 'https://target.test/page';
+const PREVIEW_FRAME = 12;
 
 function load() {
   const env = loadScripts(['Common/components/shared.js', 'Firefox/background.js'],
     ['message', 'requestHeadersListener', 'responseHeadersListener']);
-  const send = (action, tabId, url = 'https://host.test/search') =>
-    env.api.runtime.onMessage.fire({ action, url: 'https://target.test/page' }, { tab: { id: tabId, url }, url }, () => {});
-  return { ...env, send };
+  const fromPage = (request, tabId = 7) =>
+    env.api.runtime.onMessage.fire(request, { tab: { id: tabId, url: 'https://host.test/search' }, url: 'https://host.test/search', frameId: 0 }, () => {});
+  const prepare = (tabId = 7, extra = {}) =>
+    fromPage({ action: env.message.prepareToPreview, url: `${TARGET}#top`, previewId: 'p1', ...extra }, tabId);
+  // The request the preview iframe makes for the announced page: a direct child frame of the page.
+  const frameRequest = (extra = {}) => ({
+    type: 'sub_frame', tabId: 7, frameId: PREVIEW_FRAME, parentFrameId: 0, url: TARGET, frameAncestors: [{ frameId: 0 }],
+    requestHeaders: [{ name: 'Sec-Fetch-Dest', value: 'iframe' }, { name: 'Accept', value: '*/*' }], responseHeaders: frameHeaders(), ...extra,
+  });
+  return { ...env, fromPage, prepare, frameRequest };
 }
 
 const frameHeaders = () => [
@@ -17,68 +27,132 @@ const frameHeaders = () => [
   { name: 'Set-Cookie', value: 'sid=1; SameSite=Strict' },
 ];
 const names = (headers) => headers.map((h) => h.name.toLowerCase());
+const cookie = (headers) => headers.find((h) => h.name.toLowerCase() === 'set-cookie').value;
 
-test('the preview frame of a previewing tab can be framed', () => {
+test('the preview frame can be framed, and asks for its page like a top-level navigation', () => {
   const env = load();
-  env.send(env.message.prepareToPreview, 7);
-  const { responseHeaders } = env.responseHeadersListener({
-    type: 'sub_frame', tabId: 7, url: 'https://target.test/page', originUrl: 'https://host.test/search', responseHeaders: frameHeaders(),
-  });
+  env.prepare();
+  const sent = env.requestHeadersListener(env.frameRequest());
+  assert.equal(sent.requestHeaders.find((h) => h.name === 'Sec-Fetch-Dest').value, 'document');
+  const { responseHeaders } = env.responseHeadersListener(env.frameRequest());
   assert.ok(!names(responseHeaders).includes('x-frame-options'));
+  assert.match(responseHeaders.at(-1).value, /^sandbox /);
+});
+
+test("the host page's other frames are untouched while it previews", () => {
+  const env = load();
+  env.prepare();
+  env.requestHeadersListener(env.frameRequest());
+  const ad = env.frameRequest({ frameId: 30, url: 'https://ads.test/slot' });
+  assert.deepEqual(env.requestHeadersListener(ad), {});
+  assert.deepEqual(env.responseHeadersListener(ad), {});
+});
+
+test('a frame that asks for the same URL from deeper in the page is not taken for the preview', () => {
+  const env = load();
+  env.prepare();
+  const nested = env.frameRequest({ frameId: 31, parentFrameId: 30, frameAncestors: [{ frameId: 30 }, { frameId: 0 }] });
+  assert.deepEqual(env.responseHeadersListener(nested), {});
 });
 
 test('requests from tabs that are not previewing are untouched', () => {
   const env = load();
-  env.send(env.message.prepareToPreview, 7);
+  env.prepare();
   for (const type of ['xmlhttprequest', 'sub_frame']) {
-    const original = frameHeaders();
-    const { responseHeaders } = env.responseHeadersListener({
-      type, tabId: 99, url: 'https://bank.test/api', originUrl: 'https://bank.test/', responseHeaders: frameHeaders(),
-    });
-    assert.deepEqual(responseHeaders, original, `${type} in another tab was rewritten`);
+    assert.deepEqual(env.responseHeadersListener(env.frameRequest({ type, tabId: 99 })), {}, `${type} in another tab was rewritten`);
   }
 });
 
 test("the host page's own XHRs are untouched while it previews", () => {
   const env = load();
-  env.send(env.message.prepareToPreview, 7);
-  const original = frameHeaders();
-  const { responseHeaders } = env.responseHeadersListener({
-    type: 'xmlhttprequest', tabId: 7, url: 'https://host.test/api', originUrl: 'https://host.test/search', responseHeaders: frameHeaders(),
-  });
-  assert.deepEqual(responseHeaders, original);
+  env.prepare();
+  env.requestHeadersListener(env.frameRequest());
+  const xhr = { type: 'xmlhttprequest', tabId: 7, frameId: 0, parentFrameId: -1, url: 'https://host.test/api', frameAncestors: [], responseHeaders: frameHeaders() };
+  assert.deepEqual(env.responseHeadersListener(xhr), {});
 });
 
-test('the previewed page\'s own XHRs keep working (cookies settable inside the preview)', () => {
+test("the previewed page's own XHRs keep working (cookies settable inside the preview), also from frames nested in it", () => {
   const env = load();
-  env.send(env.message.prepareToPreview, 7);
-  const { responseHeaders } = env.responseHeadersListener({
-    type: 'xmlhttprequest', tabId: 7, url: 'https://target.test/api', originUrl: 'https://target.test/page', responseHeaders: frameHeaders(),
-  });
-  assert.match(responseHeaders.find((h) => h.name.toLowerCase() === 'set-cookie').value, /SameSite=None/);
+  env.prepare();
+  env.requestHeadersListener(env.frameRequest());
+  const own = env.responseHeadersListener(env.frameRequest({ type: 'xmlhttprequest', url: 'https://target.test/api' }));
+  assert.match(cookie(own.responseHeaders), /SameSite=None/);
+  assert.ok(!names(own.responseHeaders).includes('content-security-policy'), 'no sandbox policy on a subresource');
+  const nested = env.responseHeadersListener(env.frameRequest({
+    type: 'sub_frame', frameId: 40, parentFrameId: PREVIEW_FRAME, url: 'https://embed.test/', frameAncestors: [{ frameId: PREVIEW_FRAME }, { frameId: 0 }],
+  }));
+  assert.ok(!names(nested.responseHeaders).includes('x-frame-options'));
+});
+
+test('navigations inside the preview frame stay covered; a new load forgets the old frame', () => {
+  const env = load();
+  env.prepare();
+  env.requestHeadersListener(env.frameRequest());
+  const next = env.frameRequest({ url: 'https://target.test/page2' });
+  assert.ok(!names(env.responseHeadersListener(next).responseHeaders).includes('x-frame-options'));
+  env.prepare(7, { url: 'https://other.test/' });
+  assert.deepEqual(env.responseHeadersListener(next), {});
 });
 
 test('after the preview closes nothing is rewritten', () => {
   const env = load();
-  env.send(env.message.prepareToPreview, 7);
-  env.send(env.message.clearPreview, 7);
+  env.prepare();
+  env.fromPage({ action: env.message.clearPreview });
   assert.equal(env.api.webRequest.onHeadersReceived.listeners.length, 0);
 });
 
-test('navigating the previewing tab away ends its rewriting', () => {
+test('a preview still hidden during the hold never downgrades cookies; revealing it does', () => {
   const env = load();
-  env.send(env.message.prepareToPreview, 7);
+  env.prepare(7, { speculative: true });
+  env.requestHeadersListener(env.frameRequest());
+  const hidden = env.responseHeadersListener(env.frameRequest());
+  assert.equal(cookie(hidden.responseHeaders), 'sid=1; SameSite=Strict');
+  assert.ok(!names(hidden.responseHeaders).includes('x-frame-options'));
+  env.fromPage({ action: env.message.prepareToPreview, speculative: false, previewId: 'p1' });
+  assert.match(cookie(env.responseHeadersListener(env.frameRequest()).responseHeaders), /SameSite=None/);
+});
+
+test('the host page rewriting its URL (pushState) keeps the preview; a real navigation ends it', async () => {
+  const env = load();
+  env.prepare();
+  env.api.tabs.reply = () => ({ alive: true, previewId: 'p1' });
+  env.api.tabs.onUpdated.fire(7, { url: 'https://host.test/search?page=2' });
+  await flush();
+  assert.equal(env.api.webRequest.onHeadersReceived.listeners.length, 1, 'kept after pushState');
+  assert.deepEqual(env.api.calls.tabsSendMessage.at(-1).options, { frameId: 0 });
+
+  // The new document has no preview, or one of its own: either way this one is over.
+  env.api.tabs.reply = () => ({ alive: true, previewId: 'another' });
   env.api.tabs.onUpdated.fire(7, { url: 'https://elsewhere.test/' });
+  await flush();
   assert.equal(env.api.webRequest.onHeadersReceived.listeners.length, 0);
 });
 
-test('a preview still hidden during the hold never downgrades cookies', () => {
+test('a tab whose page cannot answer after a URL change loses its preview (fail closed)', async () => {
   const env = load();
-  env.api.runtime.onMessage.fire({ action: env.message.prepareToPreview, speculative: true },
-    { tab: { id: 7, url: 'https://host.test/' }, url: 'https://host.test/' }, () => {});
-  const { responseHeaders } = env.responseHeadersListener({
-    type: 'sub_frame', tabId: 7, url: 'https://target.test/page', originUrl: 'https://host.test/', responseHeaders: frameHeaders(),
-  });
-  assert.equal(responseHeaders.find((h) => h.name.toLowerCase() === 'set-cookie').value, 'sid=1; SameSite=Strict');
-  assert.ok(!names(responseHeaders).includes('x-frame-options'));
+  env.prepare();
+  env.api.tabs.reply = () => { throw new Error('Could not establish connection'); };
+  env.api.tabs.onUpdated.fire(7, { url: 'https://elsewhere.test/' });
+  await flush();
+  assert.equal(env.api.webRequest.onHeadersReceived.listeners.length, 0);
+});
+
+test('only the top frame can start a preview; frame messages are relayed to it alone', async () => {
+  const env = load();
+  const fromFrame = (request) =>
+    env.api.runtime.onMessage.fire(request, { tab: { id: 7 }, url: TARGET, frameId: PREVIEW_FRAME }, () => {});
+  fromFrame({ action: env.message.prepareToPreview, url: TARGET });
+  assert.equal(env.api.webRequest.onHeadersReceived.listeners.length, 0);
+  fromFrame({ action: env.message.updatePreviewUrl, url: 'https://evil.test/' });
+  assert.equal(env.api.calls.tabsSendMessage.length, 0, 'no preview, no relay');
+  env.prepare();
+  fromFrame({ action: env.message.updatePreviewUrl, token: 't.1', url: 'https://target.test/page2', junk: true });
+  await flush();
+  assert.deepEqual(env.api.calls.tabsSendMessage.at(-1),
+    { tabId: 7, msg: { action: env.message.updatePreviewUrl, token: 't.1', url: 'https://target.test/page2' }, options: { frameId: 0 } });
+});
+
+test('without a context menu API (Android) the background still loads', () => {
+  const env = loadScripts(['Common/components/shared.js', 'Firefox/background.js'], ['message'], { noContextMenus: true });
+  assert.ok(env.message);
 });

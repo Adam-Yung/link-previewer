@@ -26,16 +26,29 @@ const FRAME_FORBIDDING_HEADERS = {
   'Cross-Origin-Opener-Policy': 'same-origin',
 };
 
+const VIEWPORT = '<meta name="viewport" content="width=device-width, initial-scale=1">';
+
 function hostPage(origin, query) {
   const filler = Number(query.get('nodes') || 0);
   const rows = Array.from({ length: filler }, (_, i) => `<div class="row" style="transition: color .2s">row ${i}</div>`).join('');
-  return `<!doctype html><title>host</title>
+  return `<!doctype html><title>host</title>${query.has('desktop') ? '' : VIEWPORT}
 <style>body{font:16px sans-serif;margin:0;padding:20px} a{display:inline-block;padding:8px;margin:8px}</style>
 <a id="target" href="https://target.test:${origin.port}/page.html">target</a>
 <a id="slow" href="https://target.test:${origin.port}/slow.html?ms=400">slow target</a>
 <a id="same" href="https://host.test:${origin.port}/other.html">same-site page</a>
 <a id="plain" href="https://other.test:${origin.port}/page.html">plain</a>
 <a id="spa" href="https://target.test:${origin.port}/page.html" onclick="event.preventDefault()">in-app link</a>
+<a id="redirect" href="https://target.test:${origin.port}/redirect">redirecting link</a>
+<a id="refused" href="https://target.test:${origin.port}/refused">dead link</a>
+<a id="app" href="https://target.test:${origin.port}/app.html">single-page app</a>
+<a id="form" href="https://target.test:${origin.port}/form.html">form page</a>
+<a id="jump" href="#filler">jump down this page</a>
+<a id="mail" href="mailto:someone@example.test">mail</a>
+<span id="shadow-link"></span>
+<script>
+  document.getElementById('shadow-link').attachShadow({ mode: 'open' }).innerHTML =
+    '<a id="inner" style="display:inline-block;padding:8px" href="https://target.test:${origin.port}/page.html">link in a shadow root</a>';
+</script>
 <div id="spinner" style="width:10px;height:10px;background:#09f;animation:spin 1s linear infinite"></div>
 <style>@keyframes spin { to { transform: rotate(360deg) } }</style>
 <div id="filler">${rows}</div>
@@ -47,8 +60,29 @@ function hostPage(origin, query) {
 </script>`;
 }
 
+// A page that routes its own links: the click is cancelled and the URL rewritten, the way single-page apps navigate.
+function appPage(port) {
+  return `<!doctype html><title>app</title>${VIEWPORT}
+<style>body{font:16px sans-serif;margin:0;padding:20px} a{display:inline-block;padding:8px;margin:8px}</style>
+<h1 id="view">home</h1>
+<a id="route" href="/app/settings">settings (in-app)</a>
+<a id="next" href="https://target.test:${port}/page2.html">next page</a>
+<script>
+  document.getElementById('route').addEventListener('click', (e) => {
+    e.preventDefault();
+    history.pushState({}, '', e.currentTarget.getAttribute('href'));
+    document.getElementById('view').textContent = 'settings';
+  });
+</script>`;
+}
+
+function formPage(port) {
+  return `<!doctype html><title>form</title>
+<form action="https://target.test:${port}/page2.html" method="get"><input name="q" value="1"><button id="submit">go</button></form>`;
+}
+
 function targetPage(title, port) {
-  return `<!doctype html><title>${title}</title>
+  return `<!doctype html><title>${title}</title>${VIEWPORT}
 <style>body{font:16px sans-serif;margin:0;padding:20px} a{display:inline-block;padding:8px;margin:8px}</style>
 <h1>${title}</h1>
 <a id="next" href="https://target.test:${port}/page2.html">next page</a>`;
@@ -64,28 +98,40 @@ export async function startFixtures() {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
 
+  const html = (res, body, headers = {}) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
+    res.end(body);
+  };
+  const framed = (body) => (url, req, res) => html(res, body, FRAME_FORBIDDING_HEADERS);
+  const routes = {
+    '/host.html': (url, req, res) => html(res, hostPage({ port }, url.searchParams)),
+    // A host page whose own policy forbids inline styles and anything not from itself.
+    '/strict.html': (url, req, res) => html(res, hostPage({ port }, url.searchParams).replace(/<script>[\s\S]*?<\/script>/g, ''),
+      { 'Content-Security-Policy': "default-src 'self'; style-src 'none'; frame-src https:" }),
+    '/other.html': (url, req, res) => html(res, targetPage('same-site', port)),
+    '/page.html': framed(targetPage('target', port)),
+    '/page2.html': framed(targetPage('target two', port)),
+    '/app.html': framed(appPage(port)),
+    '/app/settings': framed(appPage(port)),
+    '/form.html': framed(formPage(port)),
+    '/slow.html': (url, req, res) => {
+      setTimeout(() => html(res, targetPage('slow', port), FRAME_FORBIDDING_HEADERS), Number(url.searchParams.get('ms') || 400));
+    },
+    '/redirect': (url, req, res) => {
+      res.writeHead(302, { Location: `https://target.test:${port}/page2.html`, 'Cache-Control': 'no-store' });
+      res.end();
+    },
+    '/refused': (url, req) => req.socket.destroy(),
+    '/api/headers': (url, req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cross-Origin-Resource-Policy': 'same-origin',
+        'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
+      res.end('{}');
+    },
+  };
+
   function route(url, req, res) {
-    const html = (body, headers = {}) => {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
-      res.end(body);
-    };
-    if (url.pathname === '/host.html') return html(hostPage({ port }, url.searchParams));
-    if (url.pathname === '/other.html') return html(targetPage('same-site', port));
-    if (url.pathname === '/page.html') return html(targetPage('target', port), FRAME_FORBIDDING_HEADERS);
-    if (url.pathname === '/page2.html') return html(targetPage('target two', port), FRAME_FORBIDDING_HEADERS);
-    if (url.pathname === '/slow.html') {
-      const delay = Number(url.searchParams.get('ms') || 400);
-      return setTimeout(() => html(targetPage('slow', port), FRAME_FORBIDDING_HEADERS), delay);
-    }
-    if (url.pathname === '/api/headers') {
-      res.writeHead(200, {
-        'Content-Type': 'application/json',
-        'Cross-Origin-Resource-Policy': 'same-origin',
-        'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'no-store',
-      });
-      return res.end('{}');
-    }
+    const handler = routes[url.pathname];
+    if (handler) return handler(url, req, res);
     res.writeHead(404);
     res.end();
   }

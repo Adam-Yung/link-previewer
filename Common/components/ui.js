@@ -1,403 +1,24 @@
-// components/ui.js
+// ui.js: the preview window: building it, loading pages into it, following what the previewed page does, and taking it down.
+// One preview at a time, held in `state.preview`. See docs/code/Common/components/ui.js.md for the lifecycle.
 
-/**
- * Creates the link preview modal: overlay, shadow DOM container, iframe and controls.
- * With `hidden`, everything is built and the page starts loading, but nothing is shown and nothing on the host page changes until
- * revealPreview(); a long press uses this to load during the hold (see docs/code/Common/components/ui.js.md).
- * @param {string} url The URL to be loaded in the preview iframe.
- */
-function createPreview(url, { hidden = false } = {}) {
-  // Prevent multiple previews (also block during fade-out animation).
-  if (state.isPreviewing || state.isClosing || !document.body) return;
-  if (hidden && url.startsWith('http://')) return;
-  state.isPreviewing = true;
-  // Set before the first render so its prepareToPreview asks for the speculative (cookie-safe) rules.
-  state.isSpeculative = hidden;
+const IMAGE_URL = /\.(jpeg|jpg|gif|png|webp|svg|avif|bmp|ico)(\?|#|$)/i;
+// The loading bar stays at least this long, so a fast load does not flicker.
+const LOADING_MIN_MS = 600;
+// No `load` after this long: say so, and offer the new tab.
+const LOAD_TIMEOUT_MS = 15000;
+// After `load`, the previewed document's content script should already have reported in. If it has not, the frame shows something the
+// extension cannot run in (a browser error page, a refused connection, a plug-in document), which usually means "nothing to see".
+const NO_REPORT_GRACE_MS = 1500;
+const CLOSE_FADE_MS = 200;
+const LOADING_CLASSES = ['is-loading', 'ocean-blue', 'ocean-orange', 'ocean-magenta'];
 
-  // If the link is insecure HTTP, show a warning pop-up instead of a preview
-  if (url.startsWith('http://')) {
-    createHttpWarningPopup(url);
-    return;
-  }
+const NOTICE_TEXT = {
+  blocked: 'Nothing showing? This page may not work inside a preview.',
+  slow: 'This page is taking a long time to load.'
+};
 
-  log(`Starting preview for: ${url}`);
-
-  document.body.appendChild(createPageOverlay());
-
-  const previewHost = document.createElement('div');
-  previewHost.id = 'link-preview-host';
-  document.body.appendChild(previewHost);
-  const shadowRoot = previewHost.attachShadow({ mode: 'open' });
-
-  const styleLink = document.createElement('link');
-  styleLink.rel = 'stylesheet';
-  styleLink.href = chrome.runtime.getURL('preview_style.css');
-  shadowRoot.appendChild(styleLink);
-
-  // Clicking outside the window (on this full-size layer) closes the preview in center stage.
-  const clickInterceptor = document.createElement('div');
-  clickInterceptor.id = 'link-preview-click-interceptor';
-  shadowRoot.appendChild(clickInterceptor);
-
-  const container = document.createElement('div');
-  container.id = 'link-preview-container';
-  container.classList.add(resolveTheme(settings.theme));
-  container.style.pointerEvents = 'none';
-  state.container = container;
-  applyInitialGeometry(container);
-  if (hidden) hideUntilReveal(previewHost, container);
-  shadowRoot.appendChild(container);
-
-  // Create the address bar with URL display and control buttons.
-  const addressBar = document.createElement('div');
-  addressBar.id = 'link-preview-address-bar';
-  addressBar.innerHTML = `
-      <div class="link-preview-nav-controls">
-        <button id="link-preview-back" title="Go back" disabled>${backIcon}</button>
-        <button id="link-preview-forward" title="Go forward" disabled>${forwardIcon}</button>
-      </div>
-      <div class="url-container">
-        <span class="link-preview-url"></span>
-        <button id="link-preview-copy" title="Copy URL">
-            ${copyIcon}
-            ${tickIcon}
-        </button>
-      </div>
-      <div class="link-preview-controls">
-        <button id="link-preview-restore" title="Center Stage Mode">${state.isExpanded ? minimizedIcon : maximizedIcon}</button>
-        <button id="link-preview-enlarge" title="Open in new tab">${enlargeIcon}</button>
-        <button id="link-preview-close" title="Close preview">${closeIcon}</button>
-      </div>
-    `;
-  addressBar.querySelector('.link-preview-url').textContent = url;
-  container.appendChild(addressBar);
-
-  // Attach drag listener once on the address bar. Content element is looked up dynamically.
-  addressBar.addEventListener('mousedown', (e) => {
-    initDrag(e, container, shadowRoot.getElementById('link-preview-iframe') || shadowRoot.getElementById('link-preview-image'));
-  });
-
-
-  function renderUrl(urlToRender) {
-    const urlSpan = shadowRoot.querySelector('.link-preview-url');
-    const addressBar = shadowRoot.getElementById('link-preview-address-bar');
-    const startTime = Date.now();
-
-    if (urlSpan) {
-      urlSpan.textContent = urlToRender;
-    }
-
-    const isImage = /\.(jpeg|jpg|gif|png|webp|svg|avif|bmp|ico)(\?|#|$)/i.test(urlToRender);
-    const existingIframe = shadowRoot.getElementById('link-preview-iframe');
-    const existingImage = shadowRoot.getElementById('link-preview-image');
-
-    if (existingIframe) existingIframe.remove();
-    if (existingImage) existingImage.remove();
-
-    if (addressBar && settings.loadingAnimation !== 'off') {
-      addressBar.classList.add('is-loading', `ocean-${settings.loadingAnimation}`);
-    }
-
-
-    if (isImage) {
-      log("Previewing an image!");
-      const img = document.createElement('img');
-      img.id = 'link-preview-image';
-      img.style.pointerEvents = 'none';
-      img.src = urlToRender;
-      img.onload = () => {
-        const remainingTime = Date.now() - startTime;
-        setTimeout(() => {
-          if (addressBar) {
-            addressBar.classList.remove('is-loading', 'ocean-blue', 'ocean-orange', 'ocean-magenta');
-          }
-        }, Math.max(0, 1000 - remainingTime));
-      };
-      img.onerror = () => {
-        if (addressBar) {
-          addressBar.classList.remove('is-loading', 'ocean-blue', 'ocean-orange', 'ocean-magenta');
-          addressBar.classList.add('load-failed');
-        }
-        img.remove();
-        // Fallback: load in iframe since the URL might be a page, not an image
-        const iframe = document.createElement('iframe');
-        iframe.id = 'link-preview-iframe';
-        iframe.name = 'link-previewer-frame';
-        iframe.style.pointerEvents = 'none';
-        container.appendChild(iframe);
-        try {
-          chrome.runtime.sendMessage({ action: message.prepareToPreview, url: urlToRender, speculative: state.isSpeculative })
-            .then(response => {
-              if (response && response.ready) {
-                iframe.src = urlToRender;
-                iframe.onload = () => {
-                  if (addressBar) {
-                    addressBar.classList.remove('load-failed');
-                  }
-                };
-                checkForIframeReady(iframe, shadowRoot);
-
-              // Timeout: if iframe hasn't loaded in 15 seconds, show error
-              const loadTimeout = setTimeout(() => {
-                if (!iframe.classList.contains('loaded')) {
-                  if (iframe._rafId) {
-                    cancelAnimationFrame(iframe._rafId);
-                    iframe._rafId = null;
-                  }
-                  iframe.classList.add('loaded');
-                  if (addressBar) {
-                    addressBar.classList.remove('is-loading', 'ocean-blue', 'ocean-orange', 'ocean-magenta');
-                  }
-                  const urlSpan = shadowRoot.querySelector('.link-preview-url');
-                  if (urlSpan) {
-                    urlSpan.textContent = 'Page took too long to load';
-                  }
-                }
-              }, 15000);
-
-              iframe.addEventListener('load', () => clearTimeout(loadTimeout), { once: true });
-              }
-            }).catch(() => {});
-        } catch (e) {}
-      };
-      container.appendChild(img);
-    } else {
-      const iframe = document.createElement('iframe');
-      iframe.id = 'link-preview-iframe';
-      iframe.name = 'link-previewer-frame';
-      iframe.style.pointerEvents = 'none';
-      container.appendChild(iframe);
-      try {
-        chrome.runtime.sendMessage({ action: message.prepareToPreview, url: urlToRender, speculative: state.isSpeculative })
-          .then(response => {
-            if (response && response.ready) {
-              iframe.src = urlToRender;
-              iframe.onload = () => {
-                if (iframe._rafId) {
-                  cancelAnimationFrame(iframe._rafId);
-                  iframe._rafId = null;
-                }
-                iframe.classList.add('loaded');
-                const remainingTime = Date.now() - startTime;
-                setTimeout(() => {
-                  if (addressBar) {
-                    addressBar.classList.remove('is-loading', 'ocean-blue', 'ocean-orange', 'ocean-magenta');
-                  }
-                }, Math.max(0, 1000 - remainingTime));
-              };
-              checkForIframeReady(iframe, shadowRoot);
-            } else {
-              log('Background script not ready.', LOGGING.ERROR);
-              reportContextLost(iframe);
-            }
-          }).catch(error => {
-            log(`Error sending prepareToPreview message: ${error}`, LOGGING.ERROR);
-            reportContextLost(iframe);
-          });
-      } catch (error) {
-        log(`Error: ${error}`, LOGGING.ERROR);
-        reportContextLost(iframe);
-      }
-    }
-  }
-
-  function navigateTo(newUrl, oldUrl = "", historyNeedTruncate = true) {
-    const currentUrl = oldUrl || state.historyManager.getCurrentUrl();
-    if (newUrl.startsWith('http://')) {
-      createHttpWarningPopup(newUrl, true);
-      return;
-    }
-    if (historyNeedTruncate) state.historyManager.addNewEntry(newUrl);
-    if (!isSameDocument(currentUrl, newUrl)) {
-      renderUrl(newUrl);
-      return;
-    }
-    // Only the fragment changed: setting src scrolls the frame to the anchor without reloading it.
-    const iframe = shadowRoot.getElementById('link-preview-iframe');
-    if (iframe) iframe.src = newUrl;
-    const urlSpan = shadowRoot.querySelector('.link-preview-url');
-    if (urlSpan) urlSpan.textContent = newUrl;
-  }
-
-  const messageListener = (request) => {
-    switch (request.action) {
-      case message.updatePreviewUrl:
-        navigateTo(request.url);
-        break;
-      case message.closePreviewFromIframe:
-        closePreview();
-        break;
-      case message.iFrameHasFocus:
-        previewTakeFocus(true);
-    };
-  };
-  chrome.runtime.onMessage.addListener(messageListener);
-  state.messageListener = messageListener;
-
-
-  // Initial render
-  renderUrl(url);
-
-  // Create and attach resize handles for all directions.
-  const resizeHandles = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
-  resizeHandles.forEach(dir => {
-    const handle = document.createElement('div');
-    handle.className = `resize-handle ${dir}`;
-    container.appendChild(handle);
-    handle.addEventListener('mousedown', (e) => {
-      initResize(e, container, shadowRoot.getElementById('link-preview-iframe') || shadowRoot.getElementById('link-preview-image'), dir);
-    });
-  });
-
-
-
-  // --- UI Event Listeners ---
-  shadowRoot.getElementById('link-preview-close').addEventListener('click', closePreview);
-  shadowRoot.getElementById('link-preview-enlarge').addEventListener('click', () => {
-    const _url = shadowRoot.getElementById('link-preview-iframe')?.src || url;
-    log(`Opening URL in new tab: ${_url}`);
-    window.open(_url, '_blank');
-    closePreview();
-  });
-  shadowRoot.getElementById('link-preview-restore').addEventListener('click', () => toggleCenterStage(container, shadowRoot));
-
-  state.historyManager = new HistoryManager(shadowRoot, url, navigateTo);
-  attachResizeHandler(container);
-  attachContainerFocus(container);
-
-  if (!hidden) showPreview();
-}
-
-/**
- * Switches between center stage and the pocket window, and remembers the choice.
- */
-function toggleCenterStage(container, shadowRoot) {
-  state.isExpanded = !state.isExpanded;
-  if (state.isExpanded) {
-    container.classList.add('is-centered');
-    container.classList.remove('rendered');
-    Object.assign(container.style, { width: '90vw', height: '90vh', top: '50%', left: '50%' });
-    // Switch to non-transform centering once the class change has rendered.
-    requestAnimationFrame(() => requestAnimationFrame(() => container.classList.add('rendered')));
-  } else {
-    container.classList.remove('is-centered', 'rendered');
-    Object.assign(container.style, { width: settings.userWidth, height: settings.userHeight, top: settings.userTop, left: settings.userLeft });
-  }
-  shadowRoot.getElementById('link-preview-restore').innerHTML = state.isExpanded ? minimizedIcon : maximizedIcon;
-  chrome.storage.local.set({ isExpanded: state.isExpanded });
-  toggleDisableParentPage(state.isExpanded);
-}
-
-/**
- * The full-page layer that dims the host page in center stage. Outside the shadow root so it covers the page's own stacking contexts.
- */
-function createPageOverlay() {
-  const pageOverlay = document.createElement('div');
-  pageOverlay.id = 'link-preview-page-overlay';
-  Object.assign(pageOverlay.style, {
-    position: 'fixed',
-    inset: '0',
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    zIndex: '2147483646',
-    opacity: '0',
-    transition: 'opacity 0.3s ease'
-  });
-  return pageOverlay;
-}
-
-/**
- * Hidden elements are not hit-tested, so a speculative preview cannot catch the click the user may still be making. The fade-in is
- * held back so it plays on reveal.
- */
-function hideUntilReveal(previewHost, container) {
-  document.getElementById('link-preview-page-overlay').style.visibility = 'hidden';
-  previewHost.style.visibility = 'hidden';
-  container.style.animation = 'none';
-}
-
-/**
- * Size and position from settings: center stage, or the user's last pocket geometry.
- */
-function applyInitialGeometry(container) {
-  state.isExpanded = settings.isExpanded;
-  if (!state.isExpanded) {
-    Object.assign(container.style, { width: settings.userWidth, height: settings.userHeight, top: settings.userTop, left: settings.userLeft });
-    return;
-  }
-  Object.assign(container.style, { width: settings.width, height: settings.height, top: settings.top, left: settings.left });
-  container.classList.add('is-centered');
-  // After the fade-in, switch to margin-based centering: transform-based centering renders text blurry at sub-pixel offsets.
-  container.addEventListener('animationend', () => {
-    if (container.classList.contains('is-centered')) container.classList.add('rendered');
-  }, { once: true });
-}
-
-/**
- * The extension was reloaded under this page, so previews cannot work until it reloads. Said when the user can see it: at once for a
- * shown preview, at reveal for one still loading during the hold, never for a preview that is already gone.
- */
-function reportContextLost(iframe) {
-  if (!iframe.isConnected) return;
-  if (state.isSpeculative) {
-    state.contextLost = true;
-    return;
-  }
-  showContextExpiredPopup();
-}
-
-/**
- * Shows a preview built hidden by createPreview(), and upgrades its header rules to the full set (cookies included) now that the user
- * asked for it.
- */
-function revealPreview() {
-  if (!state.isSpeculative || !state.isPreviewing) return;
-  state.isSpeculative = false;
-  if (state.contextLost) {
-    state.contextLost = false;
-    discardHiddenPreviewElements();
-    showContextExpiredPopup();
-    return;
-  }
-  chrome.runtime.sendMessage({ action: message.prepareToPreview, speculative: false }).catch(() => {});
-  showPreview();
-}
-
-/**
- * Makes the preview visible and takes over the host page (close key, center-stage dimming).
- */
-function showPreview() {
-  clearTimeout(state.longClickTimer);
-  const pageOverlay = document.getElementById('link-preview-page-overlay');
-  const previewHost = document.getElementById('link-preview-host');
-  if (pageOverlay) pageOverlay.style.visibility = '';
-  if (previewHost) previewHost.style.visibility = '';
-  state.container.style.animation = '';
-  document.addEventListener('keydown', handleEsc);
-  toggleDisableParentPage(isInCenterStage());
-  checkIframeInBounds(state.container);
-}
-
-/**
- * Drops a preview that was never shown (the press ended early). Returns whether there was one.
- */
-function discardSpeculativePreview() {
-  if (!state.isSpeculative) return false;
-  state.isSpeculative = false;
-  state.contextLost = false;
-  discardHiddenPreviewElements();
-  chrome.runtime.sendMessage({ action: message.clearPreview }).catch(() => {});
-  state.isPreviewing = false;
-  return true;
-}
-
-function discardHiddenPreviewElements() {
-  attachResizeHandler();
-  document.getElementById('link-preview-host')?.remove();
-  document.getElementById('link-preview-page-overlay')?.remove();
-  if (state.messageListener) {
-    chrome.runtime.onMessage.removeListener(state.messageListener);
-    state.messageListener = null;
-  }
+function randomToken() {
+  return Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36)).join('');
 }
 
 /**
@@ -413,92 +34,486 @@ function isSameDocument(a, b) {
   }
 }
 
-/**
- * Closes the preview window and cleans up all related elements and event listeners.
- */
-function closePreview() {
-  if (!state.isPreviewing) return;
-
-  state.isPreviewing = false;
-  state.isSpeculative = false;
-  state.isClosing = true;
-  clearTimeout(state.longClickTimer);
-
-  toggleDisableParentPage(false);
-  attachResizeHandler();
-  scrollLock(false);
-
-  const previewHost = document.getElementById('link-preview-host');
-  const pageOverlay = document.getElementById('link-preview-page-overlay');
-
-  // Trigger fade-out animations.
-  if (previewHost) {
-    const container = previewHost.shadowRoot.getElementById('link-preview-container');
-    if (container) {
-      container.style.animation = 'fadeOut 0.3s forwards ease-out';
-    }
-  }
-
-  // After the animations, remove elements and restore the page state.
-  setTimeout(() => {
-    if (previewHost) previewHost.remove();
-    if (pageOverlay) pageOverlay.remove();
-
-    // Clean up global listeners and state.
-    document.removeEventListener('keydown', handleEsc);
-    if (state.messageListener) {
-      chrome.runtime.onMessage.removeListener(state.messageListener);
-      state.messageListener = null;
-    }
-    chrome.runtime.sendMessage({ action: message.clearPreview }).catch(() => {});
-    state.isClosing = false;
-  }, 200); // Delay should be slightly less than animation duration.
-}
-
-
-/**
- * Handles the keydown event to close the preview on 'Escape'.
- * @param {KeyboardEvent} e The keydown event.
- */
-function handleEsc(e) {
-  if (isCloseKey(e, settings.closeKey)) {
-    closePreview();
+function sendToBackground(payload) {
+  try {
+    return chrome.runtime.sendMessage(payload).catch(() => null);
+  } catch {
+    return Promise.resolve(null); // the extension was reloaded under this page
   }
 }
 
-/**
- * Checks if an iframe's content has finished loading.
- * For cross-origin iframes, falls back to a timeout since contentDocument is inaccessible.
- * @param {HTMLIFrameElement} frame The iframe element to check.
- * @param {ShadowRoot} shadowRoot The shadow root containing the loader element.
- */
-function checkForIframeReady(frame, shadowRoot) {
-  let attempts = 0;
-  const maxAttempts = 300; // ~5 seconds at 60fps
+function iconButton(id, label, icon) {
+  return `<button type="button" id="${id}" title="${label}" aria-label="${label}">${icon}</button>`;
+}
 
-  function check() {
-    attempts++;
-    try {
-      const iframeDoc = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
-      if (iframeDoc && (iframeDoc.readyState === 'interactive' || iframeDoc.readyState === 'complete')) {
-        frame.classList.add('loaded');
-        frame._rafId = null;
-        return;
-      }
-    } catch (e) {
-      // Cross-origin: can't access contentDocument, rely on onload event
-      frame.classList.add('loaded');
-      frame._rafId = null;
+function buildWindow(preview) {
+  const backdrop = document.createElement('div');
+  backdrop.id = 'link-preview-backdrop';
+
+  const container = document.createElement('div');
+  container.id = 'link-preview-container';
+  container.className = resolveTheme(settings.theme);
+  container.tabIndex = -1;
+  container.setAttribute('role', 'dialog');
+  container.setAttribute('aria-label', 'Link preview');
+
+  const bar = document.createElement('div');
+  bar.id = 'link-preview-address-bar';
+  // Constant markup: labels and icons only. The URL is set as text, never as HTML.
+  bar.innerHTML = `
+    <div class="link-preview-nav-controls">
+      ${iconButton('link-preview-back', 'Go back', backIcon)}
+      ${iconButton('link-preview-forward', 'Go forward', forwardIcon)}
+      ${iconButton('link-preview-reload', 'Reload', reloadIcon)}
+    </div>
+    <div class="url-container">
+      <span class="link-preview-url"></span>
+      <button type="button" id="link-preview-copy" title="Copy URL" aria-label="Copy URL">${copyIcon}${tickIcon}</button>
+    </div>
+    <div class="link-preview-controls">
+      ${iconButton('link-preview-restore', 'Center stage', maximizedIcon)}
+      ${iconButton('link-preview-enlarge', 'Open in new tab', enlargeIcon)}
+      ${iconButton('link-preview-close', 'Close preview', closeIcon)}
+    </div>`;
+
+  const notice = document.createElement('div');
+  notice.id = 'link-preview-notice';
+  notice.hidden = true;
+  notice.setAttribute('role', 'status');
+  notice.innerHTML = `<span></span>
+    <button type="button" id="link-preview-notice-open">Open in new tab</button>
+    ${iconButton('link-preview-notice-dismiss', 'Dismiss', closeIcon)}`;
+
+  const content = document.createElement('div');
+  content.id = 'link-preview-content';
+
+  container.append(bar, notice, content);
+  for (const dir of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) {
+    const handle = document.createElement('div');
+    handle.className = `resize-handle ${dir}`;
+    handle.addEventListener('pointerdown', (e) => initResize(e, container, dir));
+    container.appendChild(handle);
+  }
+  Object.assign(preview, { backdrop, container, bar, notice, content });
+  preview.shadow.append(backdrop, container);
+}
+
+function wireWindow(preview) {
+  const { shadow, bar, container, backdrop } = preview;
+  const on = (id, handler) => shadow.getElementById(id).addEventListener('click', handler);
+  on('link-preview-back', () => showHistoryEntry(preview, preview.history.back()));
+  on('link-preview-forward', () => showHistoryEntry(preview, preview.history.forward()));
+  on('link-preview-reload', () => renderUrl(preview, preview.history.current));
+  on('link-preview-copy', () => copyCurrentUrl(preview));
+  on('link-preview-restore', () => setExpanded(!preview.isExpanded));
+  on('link-preview-enlarge', () => openCurrentInNewTab(preview));
+  on('link-preview-close', closePreview);
+  on('link-preview-notice-open', () => openCurrentInNewTab(preview));
+  on('link-preview-notice-dismiss', () => { preview.notice.hidden = true; });
+
+  bar.addEventListener('pointerdown', (e) => initDrag(e, container));
+  // Clicking beside a modal preview closes it, but not with the click that opened it.
+  backdrop.addEventListener('click', () => { if (preview.armed) closePreview(); });
+  // While the mouse is over the pocket window, wheel scrolling that runs off the end of the previewed page must not move the host page.
+  container.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') scrollLock(true); });
+  container.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse' && preview.mode === 'pocket') scrollLock(false);
+  });
+}
+
+/**
+ * Builds the preview for `url` and starts loading it.
+ * With `hidden`, everything is built and the page loads, but nothing is shown and the host page is left alone until revealPreview():
+ * a press uses this to load during the hold. With `armed: false` the shown window ignores pointer input until armPreview(), so the
+ * release of the press that opened it cannot land on it.
+ * @returns {object|null} the preview, or null when none was built.
+ */
+function createPreview(url, { hidden = false, armed = true } = {}) {
+  if (state.preview || state.isClosing || !document.documentElement || !isWebUrl(url)) return null;
+  if (/^http:/i.test(url)) {
+    if (!hidden) createHttpWarningPopup(url);
+    return null;
+  }
+  const preview = {
+    token: randomToken(),
+    hidden,
+    armed: false,
+    contextLost: false,
+    isExpanded: Boolean(settings.isExpanded),
+    mode: null,
+    render: null,
+    renderCount: 0,
+    shadow: acquireUiRoot()
+  };
+  state.preview = preview;
+  if (hidden) uiHost().setAttribute('data-hidden', '');
+  buildWindow(preview);
+  preview.history = new HistoryManager(url, () => syncAddressBar(preview));
+  wireWindow(preview);
+  applyLayout(preview);
+  syncAddressBar(preview);
+  renderUrl(preview, url);
+  if (!hidden) showPreview(preview, armed);
+  return preview;
+}
+
+/**
+ * Shows a preview built hidden, and upgrades its header rules to the full set (cookies included) now that the user asked for it.
+ */
+function revealPreview({ armed = true } = {}) {
+  const preview = state.preview;
+  if (!preview?.hidden) return;
+  preview.hidden = false;
+  if (preview.contextLost) {
+    destroyPreview(preview);
+    showContextExpiredPopup();
+    return;
+  }
+  sendToBackground({ action: message.prepareToPreview, speculative: false, previewId: preview.token });
+  showPreview(preview, armed);
+}
+
+function showPreview(preview, armed) {
+  const host = uiHost();
+  host.removeAttribute('data-hidden');
+  if (armed) preview.armed = true;
+  else host.setAttribute('data-unarmed', '');
+  preview.container.classList.add('is-shown');
+  rememberPageFocus();
+  document.addEventListener('keydown', onPreviewKey, true);
+  applyLayout(preview);
+  if (preview.mode !== 'pocket') preview.container.focus({ preventScroll: true });
+}
+
+/**
+ * Lets the shown preview take pointer input. Called when the press that opened it ends.
+ */
+function armPreview() {
+  const preview = state.preview;
+  if (!preview || preview.hidden || preview.armed) return;
+  preview.armed = true;
+  uiHost()?.removeAttribute('data-unarmed');
+}
+
+/**
+ * Drops a preview that was never shown (the press ended early). Returns whether there was one.
+ */
+function discardSpeculativePreview() {
+  const preview = state.preview;
+  if (!preview?.hidden) return false;
+  destroyPreview(preview);
+  return true;
+}
+
+function onPreviewKey(e) {
+  if (!isCloseKey(e, settings.closeKey)) return;
+  // The key closes the preview and nothing else: the page's own handler for it does not run.
+  e.preventDefault();
+  e.stopPropagation();
+  closePreview();
+}
+
+/**
+ * Applies the layout the viewport and the user's choice call for (sheet, center stage, pocket), and covers or frees the host page.
+ */
+function applyLayout(preview) {
+  const mode = layoutMode(preview.isExpanded);
+  const { container, backdrop } = preview;
+  container.classList.toggle('is-sheet', mode === 'sheet');
+  container.classList.toggle('is-centered', mode === 'centered');
+  container.style.transform = '';
+  if (mode === 'pocket') {
+    if (preview.mode !== 'pocket') {
+      Object.assign(container.style, {
+        width: settings.userWidth, height: settings.userHeight, top: settings.userTop, left: settings.userLeft
+      });
+    }
+    keepInBounds(container);
+  } else {
+    Object.assign(container.style, { width: '', height: '', top: '', left: '' });
+  }
+  preview.mode = mode;
+  // On a desktop-only page shown zoomed out on a phone, the bar is scaled back up to a size a finger can use.
+  const scale = mode === 'sheet' ? zoomedOutScale() : 1;
+  preview.bar.style.zoom = scale > 1 ? String(scale) : '';
+  backdrop.classList.toggle('is-modal', mode !== 'pocket');
+  const restore = preview.shadow.getElementById('link-preview-restore');
+  const label = preview.isExpanded ? 'Pocket window' : 'Center stage';
+  restore.innerHTML = preview.isExpanded ? minimizedIcon : maximizedIcon;
+  restore.title = label;
+  restore.setAttribute('aria-label', label);
+  if (!preview.hidden) setPageCovered(mode !== 'pocket');
+}
+
+/**
+ * Switches between center stage and the pocket window and remembers the choice, with the pocket geometry when a drag or resize
+ * produced one. `settings` is updated at once; storage tells the other tabs.
+ */
+function setExpanded(isExpanded, geometry = {}) {
+  const change = { ...geometry, isExpanded };
+  Object.assign(settings, change);
+  try {
+    chrome.storage.local.set(change).catch(() => {});
+  } catch {
+    // The extension was reloaded under this page; the choice still holds for this preview.
+  }
+  const preview = state.preview;
+  if (!preview) return;
+  preview.isExpanded = isExpanded;
+  applyLayout(preview);
+}
+
+function syncAddressBar(preview) {
+  const { shadow, history } = preview;
+  const urlText = shadow.querySelector('.link-preview-url');
+  urlText.textContent = history.current;
+  urlText.title = history.current;
+  shadow.getElementById('link-preview-back').disabled = !history.canGoBack;
+  shadow.getElementById('link-preview-forward').disabled = !history.canGoForward;
+}
+
+function copyCurrentUrl(preview) {
+  const button = preview.shadow.getElementById('link-preview-copy');
+  const flash = (className) => {
+    button.classList.add(className);
+    setTimeout(() => button.classList.remove(className), 1500);
+  };
+  navigator.clipboard.writeText(preview.history.current).then(() => flash('copied'), () => flash('copy-failed'));
+}
+
+function openCurrentInNewTab(preview) {
+  openInNewTab(preview.history.current);
+  closePreview();
+}
+
+function showHistoryEntry(preview, url) {
+  if (url) renderUrl(preview, url);
+}
+
+// --- Loading ---
+
+function startLoading(preview) {
+  preview.bar.classList.remove(...LOADING_CLASSES);
+  if (settings.loadingAnimation !== 'off') preview.bar.classList.add('is-loading', `ocean-${settings.loadingAnimation}`);
+}
+
+function finishLoading(preview, render) {
+  const shownFor = performance.now() - render.startedAt;
+  render.timers.push(setTimeout(() => preview.bar.classList.remove(...LOADING_CLASSES), Math.max(0, LOADING_MIN_MS - shownFor)));
+}
+
+function showNotice(preview, kind) {
+  preview.notice.firstElementChild.textContent = NOTICE_TEXT[kind];
+  preview.notice.hidden = false;
+}
+
+function clearRender(preview) {
+  const render = preview.render;
+  if (!render) return;
+  for (const timer of render.timers) clearTimeout(timer);
+  render.element?.remove();
+  preview.render = null;
+}
+
+/**
+ * Replaces what the window shows with a fresh load of `url`. Every load gets a new iframe: a first load adds nothing to the tab's
+ * session history, so the host page's Back button is not filled with the preview's pages.
+ */
+function renderUrl(preview, url) {
+  clearRender(preview);
+  preview.notice.hidden = true;
+  startLoading(preview);
+  const render = { id: `${preview.token}.${++preview.renderCount}`, url, element: null, reports: 0, loaded: false,
+    startedAt: performance.now(), timers: [] };
+  preview.render = render;
+  if (IMAGE_URL.test(url)) renderImage(preview, render);
+  else renderFrame(preview, render);
+}
+
+function renderImage(preview, render) {
+  const img = document.createElement('img');
+  img.id = 'link-preview-image';
+  img.alt = '';
+  img.addEventListener('load', () => finishLoading(preview, render));
+  // The extension said "image" but the server did not: show it as a page.
+  img.addEventListener('error', () => {
+    if (preview.render !== render) return;
+    img.remove();
+    renderFrame(preview, render);
+  });
+  img.src = render.url;
+  render.element = img;
+  preview.content.appendChild(img);
+}
+
+/**
+ * The header rules must be installed before the frame asks for the page, or the page's own X-Frame-Options refuses it; so the iframe
+ * is created only once the background has answered.
+ */
+function renderFrame(preview, render) {
+  render.element = null;
+  const speculative = preview.hidden;
+  sendToBackground({ action: message.prepareToPreview, url: render.url, speculative, previewId: preview.token }).then((reply) => {
+    if (preview.render !== render || state.preview !== preview) return;
+    if (!reply?.ready) {
+      reportContextLost(preview);
       return;
     }
+    const iframe = document.createElement('iframe');
+    iframe.id = 'link-preview-iframe';
+    iframe.name = FRAME_NAME_PREFIX + render.id;
+    iframe.title = 'Link preview';
+    iframe.addEventListener('load', () => onFrameLoad(preview, render));
+    iframe.src = render.url;
+    render.element = iframe;
+    preview.content.appendChild(iframe);
+    render.timers.push(setTimeout(() => {
+      if (render.loaded || render.reports) return;
+      iframe.classList.add('loaded');
+      preview.bar.classList.remove(...LOADING_CLASSES);
+      showNotice(preview, 'slow');
+    }, LOAD_TIMEOUT_MS));
+  });
+}
 
-    if (attempts < maxAttempts) {
-      frame._rafId = requestAnimationFrame(check);
-    } else {
-      frame.classList.add('loaded');
-      frame._rafId = null;
-    }
+function onFrameLoad(preview, render) {
+  if (preview.render !== render) return;
+  render.loaded = true;
+  render.element.classList.add('loaded');
+  finishLoading(preview, render);
+  if (render.reports) return;
+  render.timers.push(setTimeout(() => {
+    if (!render.reports) showNotice(preview, 'blocked');
+  }, NO_REPORT_GRACE_MS));
+}
+
+/**
+ * The extension was reloaded under this page, so previews cannot work until it reloads. Said when the user can see it: at once for a
+ * shown preview, at reveal for one still loading during the hold.
+ */
+function reportContextLost(preview) {
+  if (preview.hidden) {
+    preview.contextLost = true;
+    return;
   }
+  destroyPreview(preview);
+  showContextExpiredPopup();
+}
 
-  frame._rafId = requestAnimationFrame(check);
+// --- Messages from the previewed document (relayed by the background) ---
+
+/**
+ * The previewed document reports where it is: a new document ('load'), a URL it rewrote itself ('push', 'replace'), or that it is
+ * being left ('leaving'). This is what keeps the address bar and the back list true through redirects, form posts and in-page routing.
+ */
+function onFrameLocation(preview, { kind, url }) {
+  const render = preview.render;
+  if (kind === 'leaving') {
+    render.loaded = false;
+    startLoading(preview);
+    return;
+  }
+  if (!isWebUrl(url)) return;
+  if (kind === 'load') {
+    render.reports++;
+    render.element?.classList.add('loaded');
+    preview.notice.hidden = true;
+    // The first document of a load is the page that was asked for, wherever redirects took it; later ones are navigations made
+    // inside the frame.
+    if (render.reports === 1) preview.history.replace(url);
+    else preview.history.push(url);
+  } else if (kind === 'replace') {
+    preview.history.replace(url);
+  } else {
+    preview.history.push(url);
+  }
+}
+
+/**
+ * Points the open preview at another page: a link clicked inside it, or on the host page while it is open.
+ */
+function navigatePreview(url) {
+  const preview = state.preview;
+  if (!preview || preview.hidden || !isWebUrl(url)) return;
+  if (/^http:/i.test(url)) {
+    createHttpWarningPopup(url);
+    return;
+  }
+  const from = preview.history.current;
+  preview.history.push(url);
+  const frame = preview.render?.element;
+  if (frame?.tagName === 'IFRAME' && url !== from && isSameDocument(from, url)) {
+    frame.src = url; // only the fragment changed: the frame scrolls to it without reloading
+    return;
+  }
+  renderUrl(preview, url);
+}
+
+/**
+ * Handles a message from the frame. Only the frame of the current load is listened to: its name carries the token it must echo.
+ */
+function onFrameMessage(request) {
+  const preview = state.preview;
+  if (!preview?.render || request.token !== preview.render.id) return;
+  switch (request.action) {
+    case message.updatePreviewUrl:
+      navigatePreview(request.url);
+      break;
+    case message.frameLocation:
+      onFrameLocation(preview, request);
+      break;
+    case message.closePreviewFromIframe:
+      closePreview();
+      break;
+    case message.iFrameHasFocus:
+      if (!preview.hidden) scrollLock(true);
+      break;
+  }
+}
+
+// --- Closing ---
+
+function releasePage(preview) {
+  document.removeEventListener('keydown', onPreviewKey, true);
+  setPageCovered(false);
+  const hadFocus = document.activeElement === uiHost();
+  if (hadFocus) restorePageFocus();
+}
+
+/**
+ * Removes the preview at once, without the fade: a hidden preview, a lost context, a page that is going away.
+ */
+function destroyPreview(preview) {
+  if (state.preview === preview) state.preview = null;
+  if (!preview.hidden) releasePage(preview);
+  clearRender(preview);
+  preview.backdrop.remove();
+  preview.container.remove();
+  const host = uiHost();
+  host?.removeAttribute('data-hidden');
+  host?.removeAttribute('data-unarmed');
+  releaseUiRoot();
+  sendToBackground({ action: message.clearPreview });
+}
+
+/**
+ * Closes the preview: hands the page back at once, fades the window out, then removes it and has the header rules removed.
+ */
+function closePreview() {
+  const preview = state.preview;
+  if (!preview) return;
+  if (preview.hidden) {
+    destroyPreview(preview);
+    return;
+  }
+  state.preview = null;
+  state.isClosing = true;
+  releasePage(preview);
+  preview.hidden = true; // released already; destroyPreview must not release again
+  preview.container.classList.add('is-closing');
+  preview.backdrop.classList.remove('is-modal');
+  setTimeout(() => {
+    destroyPreview(preview);
+    state.isClosing = false;
+  }, CLOSE_FADE_MS);
 }

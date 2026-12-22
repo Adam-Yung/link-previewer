@@ -1,50 +1,38 @@
+// parentPage.js: what a preview does to the page hosting it, and undoes again: scroll lock, paused animations, keyboard focus.
+// Everything here records what it changed and restores exactly that, so a closed preview leaves the page as it found it.
+
+const scrollLockState = { isLocked: false, overflow: '', scrollbarGutter: '' };
+
 /**
- * A helper function to find an element by its ID. Throws a descriptive error if not found.
- * @param {string} id - The ID of the element to find.
- * @param {Document|ShadowRoot} [parent=document] - The document or shadow DOM to search within.
- * @returns {HTMLElement} The found element.
- * @throws {Error} If the element is not found.
+ * Stops the page from scrolling behind a modal preview, or under the pointer while it is over the pocket window (a scroll that
+ * reaches the end of the previewed page would otherwise carry on into the host page).
  */
-function findRequiredElement(id, parent = document) {
-  const element = parent.getElementById(id);
-  if (!element) {
-    throw new Error(`Required DOM element with ID '#${id}' was not found.`);
-  }
-  return element;
-}
-
-const scrollLockState = {
-  isLocked: false,
-  parentOverflow: ''
-};
-
-function scrollLock(disable) {
-  if (disable === scrollLockState.isLocked) {
-    return;
-  }
-  const htmlElement = document.documentElement;
-  log(`scrollLock Called! locking: ${disable}`);
-
-  if (disable) {
-    scrollLockState.parentOverflow = htmlElement.style.overflow;
-    htmlElement.style.overflow = 'hidden';
+function scrollLock(lock) {
+  if (lock === scrollLockState.isLocked) return;
+  const root = document.documentElement;
+  if (lock) {
+    scrollLockState.overflow = root.style.overflow;
+    scrollLockState.scrollbarGutter = root.style.scrollbarGutter;
+    // Hiding a classic scrollbar widens the page and everything shifts; keeping its gutter avoids that.
+    if (window.innerWidth > root.clientWidth) root.style.scrollbarGutter = 'stable';
+    root.style.overflow = 'hidden';
   } else {
-    htmlElement.style.overflow = scrollLockState.parentOverflow;
+    root.style.overflow = scrollLockState.overflow;
+    root.style.scrollbarGutter = scrollLockState.scrollbarGutter;
   }
-  scrollLockState.isLocked = disable;
+  scrollLockState.isLocked = lock;
 }
 
-
-// Host-page animations paused for center stage, resumed on the way out. Pausing through the Web Animations API touches only the
-// running animations; the earlier `body *` !important rule restyled every element of the page on open and close.
+// Host-page animations paused while a modal preview covers the page, resumed on the way out. Pausing through the Web Animations API
+// touches only the running animations; a blanket `body *` rule would restyle every element of the page on open and close.
 let pausedAnimations = [];
 
 function pauseHostAnimations() {
-  if (pausedAnimations.length) return;
-  const previewHost = document.getElementById('link-preview-host');
+  if (pausedAnimations.length || !document.getAnimations) return;
+  const previewHost = document.getElementById(HOST_ID);
   pausedAnimations = document.getAnimations().filter((animation) => {
     const target = animation.effect?.target;
-    const isOurs = target === previewHost || target?.id === 'link-preview-page-overlay' || target?.getRootNode?.().host === previewHost;
+    const isOurs = target === previewHost || target?.getRootNode?.().host === previewHost;
     return animation.playState === 'running' && !isOurs;
   });
   for (const animation of pausedAnimations) animation.pause();
@@ -57,56 +45,28 @@ function resumeHostAnimations() {
   pausedAnimations = [];
 }
 
-function toggleDisableParentPage(disable) {
-  if (!disable) {
-    // Teardown path: use non-throwing lookups since elements may already be removed
-    document.body.style.pointerEvents = 'auto';
+/**
+ * A modal preview (center stage, or the sheet on a small screen) dims and covers the page: its backdrop takes every pointer event, so
+ * the page itself is never restyled. `modal === false` hands the page back.
+ */
+function setPageCovered(modal) {
+  if (modal) {
+    pauseHostAnimations();
+    scrollLock(true);
+  } else {
     resumeHostAnimations();
-
-    const pageOverlay = document.getElementById('link-preview-page-overlay');
-    const previewHost = document.getElementById('link-preview-host');
-
-    if (pageOverlay) {
-      requestAnimationFrame(() => { pageOverlay.style.opacity = '0'; });
-      pageOverlay.style.backgroundColor = "transparent";
-      pageOverlay.style.pointerEvents = 'none';
-    }
-
-    if (previewHost) {
-      previewHost.style.pointerEvents = 'none';
-      const clickInterceptor = previewHost.shadowRoot?.getElementById('link-preview-click-interceptor');
-      if (clickInterceptor) {
-        clickInterceptor.style.pointerEvents = 'none';
-        clickInterceptor.removeEventListener('click', closePreview);
-      }
-    }
-    return;
+    scrollLock(false);
   }
+}
 
-  // Enable path: elements must exist
-  const pageOverlay = findRequiredElement('link-preview-page-overlay');
-  const previewHost = findRequiredElement('link-preview-host');
+let focusBeforePreview = null;
 
-  if (!previewHost.shadowRoot) {
-    throw new Error("The '#link-preview-host' element does not have a shadowRoot.");
-  }
-  const clickInterceptor = findRequiredElement('link-preview-click-interceptor', previewHost.shadowRoot);
+function rememberPageFocus() {
+  focusBeforePreview = document.activeElement;
+}
 
-  if (!document.body) throw new Error("document.body is not available.");
-  if (!document.head) throw new Error("document.head is not available for adding styles.");
-
-  log("Disabling Parent Page");
-
-  document.body.style.pointerEvents = 'none';
-  pauseHostAnimations();
-
-  requestAnimationFrame(() => {
-    pageOverlay.style.opacity = '1';
-  });
-  pageOverlay.style.backgroundColor = 'rgba(0, 0, 0, 0.5)';
-  pageOverlay.style.pointerEvents = 'auto';
-
-  previewHost.style.pointerEvents = 'auto';
-  clickInterceptor.style.pointerEvents = 'auto';
-  clickInterceptor.addEventListener('click', closePreview);
+function restorePageFocus() {
+  const element = focusBeforePreview;
+  focusBeforePreview = null;
+  if (element?.isConnected && typeof element.focus === 'function') element.focus({ preventScroll: true });
 }

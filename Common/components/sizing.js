@@ -1,225 +1,229 @@
-/**
- * Checks if the preview container is in the centered, maximized state.
- * @returns {boolean}
- */
-function isInCenterStage() {
-  const c = state.container;
-  if (!c) return false;
+// sizing.js: where the preview window sits and how it is moved. The arithmetic is in pure functions (unit-tested); the interactions
+// use pointer events with pointer capture, so mouse, pen and touch share one path and nothing is listened for on the page.
 
-  return c.classList.contains("is-centered");
+const MIN_WIDTH = 260;
+const MIN_HEIGHT = 180;
+// A viewport this narrow or this short is a phone: the preview becomes a bottom sheet instead of a floating window.
+const SHEET_MAX_WIDTH = 600;
+const SHEET_MAX_HEIGHT = 440;
+// A press on the title bar becomes a drag after this much travel; less is a tap.
+const DRAG_START_PX = 4;
+// A sheet dragged down this far (or flicked down this fast) closes.
+const SHEET_DISMISS_PX = 120;
+const SHEET_DISMISS_VELOCITY = 0.6; // px per ms
+
+/**
+ * The space the preview is laid out in. `phoneScreen` is true on a small touch screen even when the page lays itself out wider than
+ * the screen (a desktop-only page on a phone, shown zoomed out).
+ */
+function viewportSize() {
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+  return {
+    width: document.documentElement.clientWidth,
+    height: document.documentElement.clientHeight,
+    phoneScreen: Boolean(coarse) && Math.min(window.screen.width, window.screen.height) <= SHEET_MAX_WIDTH
+  };
 }
 
-function checkIframeInBounds(element) {
-  const VIEWPORT_PADDING = 2;
-
-  if (!element || element.classList.contains("is-centered")) {
-    return;
-  }
-
-  const rect = element.getBoundingClientRect();
-  const winWidth = document.documentElement.clientWidth;
-  const winHeight = document.documentElement.clientHeight;
-  let left = rect.left;
-  let top = rect.top;
-
-  // Create an object to hold only the styles that need to change.
-  const styleChanges = {};
-
-  if (rect.left < 0) {
-    styleChanges.left = "0px";
-    left = 0;
-  }
-
-  if (rect.top < 0) {
-    styleChanges.top = "0px";
-    top = 0;
-  }
-
-  if (rect.right > winWidth) {
-    styleChanges.width = `${winWidth - left - VIEWPORT_PADDING}px`;
-  }
-
-  if (rect.bottom > winHeight) {
-    styleChanges.height = `${winHeight - top - VIEWPORT_PADDING}px`;
-  }
-
-  if (Object.keys(styleChanges).length > 0) {
-    Object.assign(element.style, styleChanges);
-  }
+function isCompactViewport({ width, height, phoneScreen }) {
+  return Boolean(phoneScreen) || width <= SHEET_MAX_WIDTH || height <= SHEET_MAX_HEIGHT;
 }
 
 /**
- * Converts percentage-based or centered positioning to absolute pixel values.
- * This is necessary before starting a drag or resize operation.
- * @param {HTMLElement} element The element to convert.
+ * How much larger than the screen the page lays itself out, when that is enough to make the title bar too small to touch.
  */
-function convertToPixels(element) {
-  if (element.classList.contains("is-centered")) {
-    const rect = element.getBoundingClientRect();
-    element.style.left = `${rect.left}px`;
-    element.style.top = `${rect.top}px`;
-    element.style.width = `${rect.width}px`;
-    element.style.height = `${rect.height}px`;
-    element.classList.remove("is-centered");
-    element.style.animation = "none";
-  }
+function zoomedOutScale(viewport = viewportSize()) {
+  if (!viewport.phoneScreen) return 1;
+  const scale = viewport.width / Math.min(window.screen.width, window.screen.height);
+  return scale > 1.25 ? Math.min(scale, 3) : 1;
 }
 
 /**
- * A general handler for mouse drag interactions (both moving and resizing).
- * @param {MouseEvent} e The initial mousedown event.
- * @param {HTMLElement} element The element being interacted with.
- * @param {HTMLElement} contentElement The content inside the element (e.g., iframe).
- * @param {(e: MouseEvent) => void} onMove The function to execute on mousemove.
- * @param {() => void} onEnd The function to execute when the interaction ends.
+ * 'sheet' on a phone-sized viewport, otherwise the user's choice between 'centered' (center stage) and the 'pocket' window.
  */
-function initInteraction(e, element, contentElement, onMove, onEnd) {
+function layoutMode(isExpanded, viewport = viewportSize()) {
+  if (isCompactViewport(viewport)) return 'sheet';
+  return isExpanded ? 'centered' : 'pocket';
+}
+
+/**
+ * The rectangle moved, and if need be shrunk, to lie inside the viewport. Never smaller than the minimum unless the viewport is.
+ */
+function clampRect({ left, top, width, height }, viewport) {
+  const w = Math.min(Math.max(width, Math.min(MIN_WIDTH, viewport.width)), viewport.width);
+  const h = Math.min(Math.max(height, Math.min(MIN_HEIGHT, viewport.height)), viewport.height);
+  return {
+    left: Math.min(Math.max(left, 0), viewport.width - w),
+    top: Math.min(Math.max(top, 0), viewport.height - h),
+    width: w,
+    height: h
+  };
+}
+
+/**
+ * The rectangle after dragging the handle `dir` ('n', 'se', ...) by (dx, dy): the opposite edges stay put, the dragged edges stop at
+ * the viewport and at the minimum size.
+ */
+function resizeRect(start, dir, dx, dy, viewport) {
+  let { left, top } = start;
+  let right = start.left + start.width;
+  let bottom = start.top + start.height;
+  const minW = Math.min(MIN_WIDTH, viewport.width);
+  const minH = Math.min(MIN_HEIGHT, viewport.height);
+  if (dir.includes('e')) right = Math.min(Math.max(right + dx, left + minW), viewport.width);
+  if (dir.includes('w')) left = Math.max(Math.min(left + dx, right - minW), 0);
+  if (dir.includes('s')) bottom = Math.min(Math.max(bottom + dy, top + minH), viewport.height);
+  if (dir.includes('n')) top = Math.max(Math.min(top + dy, bottom - minH), 0);
+  return { left, top, width: right - left, height: bottom - top };
+}
+
+function rectOf(element) {
+  const r = element.getBoundingClientRect();
+  return { left: r.left, top: r.top, width: r.width, height: r.height };
+}
+
+function applyRect(element, rect) {
+  element.style.left = `${Math.round(rect.left)}px`;
+  element.style.top = `${Math.round(rect.top)}px`;
+  element.style.width = `${Math.round(rect.width)}px`;
+  element.style.height = `${Math.round(rect.height)}px`;
+}
+
+/**
+ * Pulls a pocket window back inside the viewport (after it opens, and when the browser window shrinks).
+ */
+function keepInBounds(container) {
+  if (!container || container.classList.contains('is-centered') || container.classList.contains('is-sheet')) return;
+  const rect = rectOf(container);
+  const clamped = clampRect(rect, viewportSize());
+  if (['left', 'top', 'width', 'height'].some((k) => Math.abs(clamped[k] - rect[k]) > 0.5)) applyRect(container, clamped);
+}
+
+/**
+ * Follows one pointer from `e` (a pointerdown on `handle`) until it is released or cancelled. Moves are delivered at most once per
+ * frame with the total travel; `onEnd` also gets the vertical speed of the last stretch, for flicks.
+ */
+function trackPointer(e, handle, { onMove, onEnd }) {
+  const start = { x: e.clientX, y: e.clientY };
+  let latest = { dx: 0, dy: 0 };
+  let previous = { dy: 0, at: e.timeStamp };
+  let velocityY = 0;
+  let frame = 0;
   state.isDragging = true;
-  e.preventDefault();
-
-  if (contentElement) {
-    contentElement.style.pointerEvents = "none";
+  try {
+    handle.setPointerCapture(e.pointerId);
+  } catch {
+    // The pointer is already gone; the moves that follow simply will not arrive.
   }
 
-  const stopInteraction = () => {
-    if (contentElement) {
-      contentElement.style.pointerEvents = "auto";
-    }
-    document.documentElement.removeEventListener("mousemove", onMove);
-    document.documentElement.removeEventListener("mouseup", stopInteraction);
-    document.documentElement.removeEventListener("mouseleave", stopInteraction);
-
-    onEnd(); // Execute finalization logic (e.g., saving state)
-    state.isDragging = false;
-    toggleDisableParentPage(isInCenterStage());
-    requestAnimationFrame(() => {
-      checkIframeInBounds(element);
-    });
+  const flush = () => {
+    frame = 0;
+    onMove(latest.dx, latest.dy);
   };
-
-  document.documentElement.addEventListener("mousemove", onMove, false);
-  document.documentElement.addEventListener("mouseup", stopInteraction, false);
-  document.documentElement.addEventListener(
-    "mouseleave",
-    stopInteraction,
-    false,
-  );
+  const move = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    latest = { dx: ev.clientX - start.x, dy: ev.clientY - start.y };
+    const elapsed = ev.timeStamp - previous.at;
+    if (elapsed > 0) velocityY = (latest.dy - previous.dy) / elapsed;
+    previous = { dy: latest.dy, at: ev.timeStamp };
+    frame ||= requestAnimationFrame(flush);
+  };
+  const end = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', end);
+    handle.removeEventListener('pointercancel', end);
+    handle.removeEventListener('lostpointercapture', end);
+    if (frame) {
+      cancelAnimationFrame(frame);
+      flush();
+    }
+    state.isDragging = false;
+    onEnd({ ...latest, velocityY, cancelled: ev.type === 'pointercancel' });
+  };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
+  handle.addEventListener('lostpointercapture', end);
 }
 
 /**
- * Initializes dragging for the preview window.
- * @param {MouseEvent} e The mousedown event.
- * @param {HTMLElement} element The element to drag.
- * @param {HTMLElement} contentElement The iframe/image inside.
+ * Leaves center stage for a free-floating window of the same size and place, so a drag or resize can start from it.
  */
-function initDrag(e, element, contentElement) {
-  if (e.button !== 0 || e.target.closest("button")) {
+function floatFromCenter(container) {
+  if (!container.classList.contains('is-centered')) return;
+  const rect = rectOf(container);
+  container.classList.remove('is-centered');
+  applyRect(container, rect);
+}
+
+function savePocketGeometry(container) {
+  const { left, top, width, height } = container.style;
+  setExpanded(false, { userLeft: left, userTop: top, userWidth: width, userHeight: height });
+}
+
+function isPrimaryPress(e) {
+  return e.isPrimary !== false && (e.pointerType !== 'mouse' || e.button === 0);
+}
+
+/**
+ * A press on the title bar: drags the window, or on a sheet pulls it down to dismiss.
+ */
+function initDrag(e, container) {
+  if (!isPrimaryPress(e) || e.target.closest('button')) return;
+  if (container.classList.contains('is-sheet')) {
+    initSheetSwipe(e, container);
     return;
   }
+  let origin = null;
+  container.classList.add('is-interacting');
+  trackPointer(e, e.currentTarget, {
+    onMove: (dx, dy) => {
+      if (!origin) {
+        if (Math.hypot(dx, dy) < DRAG_START_PX) return;
+        floatFromCenter(container);
+        origin = rectOf(container);
+      }
+      applyRect(container, clampRect({ ...origin, left: origin.left + dx, top: origin.top + dy }, viewportSize()));
+    },
+    onEnd: () => {
+      container.classList.remove('is-interacting');
+      if (origin) savePocketGeometry(container);
+    }
+  });
+}
 
-  convertToPixels(element);
-
-  const offsetX = e.clientX - element.offsetLeft;
-  const offsetY = e.clientY - element.offsetTop;
-
-  const doDrag = (moveEvent) => {
-    let newLeft = moveEvent.clientX - offsetX;
-    let newTop = moveEvent.clientY - offsetY;
-
-    // Constrain position within window bounds
-    const winWidth = document.documentElement.clientWidth;
-    const winHeight = document.documentElement.clientHeight;
-    const elemWidth = element.offsetWidth;
-    const elemHeight = element.offsetHeight;
-
-    if (newLeft < 0) newLeft = 0;
-    if (newTop < 0) newTop = 0;
-    if (newLeft + elemWidth > winWidth) newLeft = winWidth - elemWidth;
-    if (newTop + elemHeight > winHeight) newTop = winHeight - elemHeight;
-
-    element.style.left = `${newLeft}px`;
-    element.style.top = `${newTop}px`;
-  };
-
-  const onDragEnd = () => {
-    chrome.storage.local.set({
-      userTop: element.style.top,
-      userLeft: element.style.left,
-      isExpanded: false,
-    });
-    state.isExpanded = false;
-  };
-
-  initInteraction(e, element, contentElement, doDrag, onDragEnd);
+function initSheetSwipe(e, container) {
+  container.classList.add('is-interacting');
+  trackPointer(e, e.currentTarget, {
+    onMove: (dx, dy) => {
+      container.style.transform = `translateY(${Math.max(0, dy)}px)`;
+    },
+    onEnd: ({ dy, velocityY, cancelled }) => {
+      container.classList.remove('is-interacting');
+      if (!cancelled && (dy > SHEET_DISMISS_PX || (dy > 24 && velocityY > SHEET_DISMISS_VELOCITY))) {
+        closePreview();
+        return;
+      }
+      container.style.transform = '';
+    }
+  });
 }
 
 /**
- * Initializes resizing for the preview window.
- * @param {MouseEvent} e The mousedown event.
- * @param {HTMLElement} element The element to resize.
- * @param {HTMLElement} contentElement The iframe/image inside.
- * @param {string} dir The resize direction (e.g., 'n', 'se').
+ * A press on one of the eight resize handles.
  */
-function initResize(e, element, contentElement, dir) {
-  convertToPixels(element);
-
-  const startX = e.clientX;
-  const startY = e.clientY;
-  const startWidth = element.offsetWidth;
-  const startHeight = element.offsetHeight;
-  const startLeft = element.offsetLeft;
-  const startTop = element.offsetTop;
-
-  const doResize = (moveEvent) => {
-    let newWidth = startWidth;
-    let newHeight = startHeight;
-    let newLeft = startLeft;
-    let newTop = startTop;
-
-    if (dir.includes("e")) newWidth = startWidth + moveEvent.clientX - startX;
-    if (dir.includes("w")) {
-      newWidth = startWidth - (moveEvent.clientX - startX);
-      newLeft = startLeft + moveEvent.clientX - startX;
+function initResize(e, container, dir) {
+  if (!isPrimaryPress(e) || container.classList.contains('is-sheet')) return;
+  e.preventDefault();
+  floatFromCenter(container);
+  const origin = rectOf(container);
+  container.classList.add('is-interacting');
+  trackPointer(e, e.currentTarget, {
+    onMove: (dx, dy) => applyRect(container, resizeRect(origin, dir, dx, dy, viewportSize())),
+    onEnd: () => {
+      container.classList.remove('is-interacting');
+      savePocketGeometry(container);
     }
-    if (dir.includes("s")) newHeight = startHeight + moveEvent.clientY - startY;
-    if (dir.includes("n")) {
-      newHeight = startHeight - (moveEvent.clientY - startY);
-      newTop = startTop + moveEvent.clientY - startY;
-    }
-
-    element.style.width = `${newWidth}px`;
-    element.style.height = `${newHeight}px`;
-    element.style.left = `${newLeft}px`;
-    element.style.top = `${newTop}px`;
-  };
-
-  const onResizeEnd = () => {
-    chrome.storage.local.set({
-      userWidth: element.style.width,
-      userHeight: element.style.height,
-      userTop: element.style.top,
-      userLeft: element.style.left,
-      isExpanded: false,
-    });
-    state.isExpanded = false;
-  };
-
-  initInteraction(e, element, contentElement, doResize, onResizeEnd);
-}
-
-let activeResizeWrapper = null;
-
-function attachResizeHandler(container) {
-  // Remove previous listener if one exists
-  if (activeResizeWrapper) {
-    window.removeEventListener("resize", activeResizeWrapper);
-    activeResizeWrapper = null;
-  }
-
-  if (container) {
-    activeResizeWrapper = timeoutWrapper(() => {
-      checkIframeInBounds(container);
-    });
-    window.addEventListener("resize", activeResizeWrapper);
-  }
+  });
 }

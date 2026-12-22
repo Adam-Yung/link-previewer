@@ -1,50 +1,24 @@
-// Global state object
+// global.js: the top frame's shared state. Loaded after shared.js, before every other top-frame script.
+
 const state = {
-  longClickTimer: null,
-  speculateTimer: null,
-  isSpeculative: false, // a preview built during a long press, loading but not shown yet
-  isPreviewing: false,
   isCurrentSiteDisabled: false,
-  isCenterStageMode: false,
-  historyManager: null,
-  container: null,
-  isDragging: null,
-  isExpanded: false, // To track the expanded state of the preview
-  timeoutIDs: new Map()
+  // The open preview (see ui.js), or null. `preview.hidden` is true while it loads during a press and has not been shown yet.
+  preview: null,
+  // Set while the closing fade runs, so a new preview cannot be built on top of one that is going away.
+  isClosing: false,
+  isDragging: false
 };
 
-// Default settings for the preview window.
-const settings = {
-  duration: 500,       // Milliseconds for a long press to trigger the preview.
-  modifier: 'shiftKey',// Modifier key (e.g., 'shiftKey', 'ctrlKey', 'altKey') to trigger preview on click.
-  theme: 'auto',       // 'auto' follows the system; 'light' or 'dark' when the user picks one.
-  closeKey: 'Escape',  // Key to close the preview window.
-  width: '90vw',       // Default width of the preview window.
-  height: '90vh',      // Default height of the preview window.
-  top: '50%',          // Default top position.
-  left: '50%',          // Default left position.
-  userWidth: '40%',
-  userHeight: '80%',
-  userTop: '10%',
-  userLeft: '50%',
-  isExpanded: false,
-  disabledSites: [],   // Array of disabled hostnames.
-  loadingAnimation: 'blue'
-};
+// The user's settings; defaults until storage answers (settings.js).
+const settings = defaultSettings();
 
-function timeoutWrapper(func, ms = 100) {
-  // Return a new function that will be used as the event handler
-  return function(...args) {
-    // 'func' is the key to ensure the same timer is cleared and reset
-    const timeoutID = state.timeoutIDs.get(func);
-    if (timeoutID) {
-      clearTimeout(timeoutID);
-    }
-
-    // Use the captured 'args' from when the returned function was called
-    state.timeoutIDs.set(func, setTimeout(() => {
-      state.timeoutIDs.delete(func);
-      func.apply(this, args);
-    }, ms));
+/**
+ * Debounce: calls of the returned function within `ms` collapse into the last one.
+ */
+function debounce(func, ms = 100) {
+  let timer = null;
+  return function (...args) {
+    clearTimeout(timer);
+    timer = setTimeout(() => func.apply(this, args), ms);
   };
 }

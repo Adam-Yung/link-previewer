@@ -9,14 +9,19 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Cdp } from './cdp.mjs';
 
+// LP_CHROME, or the newest Chrome for Testing in a Playwright browser cache (PLAYWRIGHT_BROWSERS_PATH, then the per-OS defaults).
 export function findChrome() {
   if (process.env.LP_CHROME) return existsSync(process.env.LP_CHROME) ? process.env.LP_CHROME : null;
-  const cache = join(homedir(), 'Library/Caches/ms-playwright');
-  if (!existsSync(cache)) return null;
-  const builds = readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse();
-  for (const build of builds) {
-    const bin = join(cache, build, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing');
-    if (existsSync(bin)) return bin;
+  const caches = [process.env.PLAYWRIGHT_BROWSERS_PATH, join(homedir(), 'Library/Caches/ms-playwright'),
+    join(homedir(), '.cache/ms-playwright'), '/opt/pw-browsers'].filter((dir) => dir && existsSync(dir));
+  const binaries = ['chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
+    'chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing', 'chrome-linux64/chrome', 'chrome-linux/chrome'];
+  for (const cache of caches) {
+    const builds = readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse();
+    for (const build of builds) {
+      const bin = binaries.map((b) => join(cache, build, b)).find(existsSync);
+      if (bin) return bin;
+    }
   }
   return null;
 }
@@ -161,6 +166,68 @@ class Session {
     await this.mouse('mouseMoved', x, y, { button: 'none', modifiers });
     await this.mouse('mousePressed', x, y, { button, buttons, modifiers });
     await this.mouse('mouseReleased', x, y, { button, modifiers });
+  }
+
+  // A phone: small viewport, touch input, coarse pointer. Set before the page loads so its media queries see it. Scale factor 1:
+  // with another one, CDP lays out cross-site frames at a different scale than it draws them, and taps aimed into them miss.
+  async emulatePhone({ width = 390, height = 844 } = {}) {
+    await this.send('Emulation.setDeviceMetricsOverride',
+      { width, height, deviceScaleFactor: 1, mobile: true, screenWidth: width, screenHeight: height });
+    await this.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  }
+
+  // A touch screen with room for a floating window (tablet, touch laptop).
+  async emulateTablet({ width = 1180, height = 820 } = {}) {
+    await this.send('Emulation.setDeviceMetricsOverride',
+      { width, height, deviceScaleFactor: 1, mobile: true, screenWidth: width, screenHeight: height });
+    await this.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  }
+
+  touch(type, points = []) {
+    return this.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(({ x, y }) => ({ x, y, id: 1 })) });
+  }
+
+  // Finger down on the element, held, lifted. moveBy slides the finger first (a scroll).
+  async touchHold(selector, holdMs, { moveBy = 0 } = {}) {
+    const { x, y } = await this.center(selector);
+    await this.touch('touchStart', [{ x, y }]);
+    if (moveBy) {
+      for (let step = 1; step <= 4; step++) await this.touch('touchMove', [{ x, y: y - (moveBy * step) / 4 }]);
+    }
+    await sleep(holdMs);
+    await this.touch('touchEnd');
+  }
+
+  async tapAt(x, y) {
+    await this.touch('touchStart', [{ x, y }]);
+    await sleep(40);
+    await this.touch('touchEnd');
+  }
+
+  async tap(selector) {
+    const { x, y } = await this.center(selector);
+    await this.tapAt(x, y);
+  }
+
+  // One finger dragged from one point to another in steps, then lifted.
+  async swipe(from, to, { steps = 8, stepMs = 16 } = {}) {
+    await this.touch('touchStart', [from]);
+    for (let i = 1; i <= steps; i++) {
+      await this.touch('touchMove', [{ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps }]);
+      await sleep(stepMs);
+    }
+    await this.touch('touchEnd');
+  }
+
+  // The mouse dragged with the left button down.
+  async drag(from, to, { steps = 6 } = {}) {
+    await this.mouse('mouseMoved', from.x, from.y, { button: 'none' });
+    await this.mouse('mousePressed', from.x, from.y, { buttons: 1 });
+    for (let i = 1; i <= steps; i++) {
+      await this.mouse('mouseMoved', from.x + ((to.x - from.x) * i) / steps, from.y + ((to.y - from.y) * i) / steps, { buttons: 1 });
+      await sleep(20);
+    }
+    await this.mouse('mouseReleased', to.x, to.y);
   }
 
   key(key, code = key) {

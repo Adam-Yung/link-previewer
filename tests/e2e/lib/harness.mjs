@@ -34,6 +34,30 @@ export const previewState = (page) => page.eval(`(() => {
   return { open: !!host, src: frame?.src || null, url: host?.shadowRoot.querySelector('.link-preview-url')?.textContent || null };
 })()`);
 
+// The preview window as the user sees it: layout classes, geometry, what the bar says.
+export const windowState = (page) => page.eval(`(() => {
+  const host = document.getElementById('link-preview-host');
+  const root = host?.shadowRoot;
+  const box = root?.getElementById('link-preview-container');
+  if (!box) return null;
+  const r = box.getBoundingClientRect();
+  const notice = root.getElementById('link-preview-notice');
+  return {
+    classes: box.className, left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height),
+    visible: getComputedStyle(host).visibility !== 'hidden',
+    url: root.querySelector('.link-preview-url').textContent,
+    canGoBack: !root.getElementById('link-preview-back').disabled,
+    notice: notice.hidden ? null : notice.firstElementChild.textContent,
+    viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
+  };
+})()`);
+
+// Centre of a control inside the preview's shadow root, in page coordinates.
+export const controlCenter = (page, selector) => page.eval(`(() => {
+  const r = document.getElementById('link-preview-host').shadowRoot.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+})()`);
+
 export async function waitUntil(fn, timeoutMs = 5000, stepMs = 25) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {

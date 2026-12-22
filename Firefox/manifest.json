@@ -11,6 +11,7 @@
   "permissions": [
     "activeTab",
     "storage",
+    "contextMenus",
     "webRequest",
     "webRequestBlocking",
     "<all_urls>"
@@ -26,32 +27,31 @@
         "<all_urls>"
       ],
       "js": [
-        "components/global.js",
-        "components/settings.js",
-        "components/svg.js",
-        "components/history.js",
-        "components/parentPage.js",
-        "components/popups.js",
-        "components/sizing.js",
-        "components/focus.js",
-        "components/ui.js",
-        "content.js"
+        "components/shared.js",
+        "content_iframe.js"
       ],
-      "css": [
-        "preview_style.css"
-      ],
-      "all_frames": false
+      "all_frames": true,
+      "run_at": "document_start"
     },
     {
       "matches": [
         "<all_urls>"
       ],
       "js": [
-        "components/shared.js",
-        "components/focus.js",
-        "content_iframe.js"
+        "components/global.js",
+        "components/settings.js",
+        "components/svg.js",
+        "components/style.js",
+        "components/root.js",
+        "components/history.js",
+        "components/parentPage.js",
+        "components/popups.js",
+        "components/sizing.js",
+        "components/ui.js",
+        "content.js"
       ],
-      "all_frames": true
+      "all_frames": false,
+      "run_at": "document_start"
     }
   ],
   "browser_action": {
@@ -59,12 +59,19 @@
     "default_title": "Link Previewer Settings",
     "default_popup": "options/options.html"
   },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
   "browser_specific_settings": {
     "gecko": {
       "id": "link-previewer@example.com",
       "data_collection_permissions": {
-        "required": ["none"]
+        "required": [
+          "none"
+        ]
       }
-    }
+    },
+    "gecko_android": {}
   }
 }

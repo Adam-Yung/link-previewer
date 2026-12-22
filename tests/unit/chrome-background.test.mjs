@@ -6,7 +6,7 @@ function load(persisted = {}) {
   const env = loadScripts(['Common/components/shared.js', 'Chrome/background.js'], ['message'], {}, persisted);
   const send = (action, tabId, url = 'https://host.test/search?q=x') => {
     const reply = {};
-    env.api.runtime.onMessage.fire({ action }, { tab: { id: tabId, url }, url, documentId: `doc-${tabId}` }, (r) => Object.assign(reply, r));
+    env.api.runtime.onMessage.fire({ action }, { tab: { id: tabId, url }, url, frameId: 0, documentId: `doc-${tabId}` }, (r) => Object.assign(reply, r));
     return reply;
   };
   const lastRules = () => env.api.calls.updateSessionRules.at(-1);
@@ -140,7 +140,7 @@ const cookieRewrites = (rules) => rules.filter((r) => r.action.responseHeaders?.
 test('a preview still hidden during the hold never downgrades cookies; revealing it does', async () => {
   const env = load();
   env.api.runtime.onMessage.fire({ action: env.message.prepareToPreview, speculative: true },
-    { tab: { id: 7, url: 'https://host.test/' }, url: 'https://host.test/' }, () => {});
+    { tab: { id: 7, url: 'https://host.test/' }, url: 'https://host.test/', frameId: 0 }, () => {});
   await flush();
   assert.equal(cookieRewrites(await env.liveRules()).length, 0);
   env.send(env.message.prepareToPreview, 7);
@@ -171,4 +171,55 @@ test('a worker that starts with rules nothing accounts for removes them', async 
   const env = load(persisted);
   await flush();
   assert.deepEqual(await env.liveRules(), []);
+});
+
+const fromFrame = (env, request, tabId = 7) =>
+  env.api.runtime.onMessage.fire(request, { tab: { id: tabId, url: 'https://host.test/' }, url: 'https://target.test/page', frameId: 5 }, () => {});
+
+test('messages from the previewed document reach only the top frame of its tab, with only the known fields', async () => {
+  const env = load();
+  env.send(env.message.prepareToPreview, 7);
+  await flush();
+  fromFrame(env, { action: env.message.frameLocation, token: 't.1', kind: 'load', url: 'https://target.test/page', extra: { x: 1 } });
+  await flush();
+  const relayed = env.api.calls.tabsSendMessage.at(-1);
+  assert.deepEqual(relayed.msg, { action: env.message.frameLocation, token: 't.1', kind: 'load', url: 'https://target.test/page' });
+  assert.deepEqual(relayed.options, { frameId: 0 });
+  assert.equal(relayed.tabId, 7);
+});
+
+test('nothing is relayed for a tab without a preview, or from a top frame', async () => {
+  const env = load();
+  fromFrame(env, { action: env.message.updatePreviewUrl, token: 't.1', url: 'https://evil.test/' });
+  await flush();
+  assert.equal(env.api.calls.tabsSendMessage.length, 0);
+  env.send(env.message.prepareToPreview, 7);
+  env.send(env.message.updatePreviewUrl, 7);
+  await flush();
+  assert.equal(env.api.calls.tabsSendMessage.length, 0);
+});
+
+test('only the top frame can start or end a preview', async () => {
+  const env = load();
+  fromFrame(env, { action: env.message.prepareToPreview });
+  await flush();
+  assert.deepEqual(await env.liveRules(), []);
+  env.send(env.message.prepareToPreview, 7);
+  await flush();
+  fromFrame(env, { action: env.message.clearPreview });
+  await flush();
+  assert.ok((await env.liveRules()).length > 0);
+});
+
+test('the context-menu item asks the top frame of that tab to preview the link; non-web links are ignored', async () => {
+  const env = load();
+  env.api.runtime.onInstalled.fire({ reason: 'install' });
+  await flush();
+  assert.deepEqual(env.api.contextMenus.items.map((i) => i.contexts), [['link']]);
+  const [{ id }] = env.api.contextMenus.items;
+  env.api.contextMenus.onClicked.fire({ menuItemId: id, linkUrl: 'https://target.test/page' }, { id: 7 });
+  assert.deepEqual(env.api.calls.tabsSendMessage.at(-1),
+    { tabId: 7, msg: { action: env.message.previewLink, url: 'https://target.test/page' }, options: { frameId: 0 } });
+  env.api.contextMenus.onClicked.fire({ menuItemId: id, linkUrl: 'javascript:alert(1)' }, { id: 7 });
+  assert.equal(env.api.calls.tabsSendMessage.length, 1);
 });

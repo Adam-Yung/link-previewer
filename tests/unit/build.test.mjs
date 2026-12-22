@@ -32,7 +32,8 @@ test('chrome build stamps the version and prepends the shared message names to b
   const manifest = JSON.parse(readFileSync(join(work, 'out/dist/manifest.json'), 'utf8'));
   assert.equal(manifest.version, version);
   assert.equal(manifest.manifest_version, 3);
-  assert.match(readFileSync(join(work, 'out/dist/background.js'), 'utf8'), /^\/\*\*[\s\S]*const message = \{/);
+  const background = readFileSync(join(work, 'out/dist/background.js'), 'utf8');
+  assert.ok(background.indexOf('const message = {') >= 0 && background.indexOf('const message = {') < background.indexOf('previewingTabs'));
   assert.ok(existsSync(join(work, `out/link-previewer-chrome-v${version}.zip`)));
 });
 
@@ -50,4 +51,37 @@ test('firefox build declares that it collects no data', () => {
   build('firefox');
   const manifest = JSON.parse(readFileSync(join(work, 'out/dist/manifest.json'), 'utf8'));
   assert.deepEqual(manifest.browser_specific_settings.gecko.data_collection_permissions, { required: ['none'] });
+});
+
+// The stylesheet reaches pages only as a constant applied inside the extension's shadow root: no CSS injected into pages, and no
+// web-accessible file a page could probe to detect the extension.
+for (const target of ['chrome', 'firefox']) {
+  test(`${target} build ships the stylesheet as a script constant and exposes nothing to pages`, () => {
+    build(target);
+    const dist = join(work, 'out/dist');
+    const manifest = JSON.parse(readFileSync(join(dist, 'manifest.json'), 'utf8'));
+    assert.equal(manifest.web_accessible_resources, undefined);
+    assert.ok(manifest.content_scripts.every((entry) => entry.css === undefined));
+    assert.ok(!existsSync(join(dist, 'preview_style.css')));
+    const context = {};
+    new Function('out', `${readFileSync(join(dist, 'components/style.js'), 'utf8')}; out.css = PREVIEW_CSS;`)(context);
+    assert.equal(context.css, readFileSync(join(ROOT, 'Common/preview_style.css'), 'utf8'));
+    for (const entry of manifest.content_scripts) {
+      for (const file of entry.js) assert.ok(existsSync(join(dist, file)), `${file} listed in the manifest but not built`);
+    }
+  });
+}
+
+test('shared.js is the first content script, so every other script can use it while loading', () => {
+  for (const name of ['Chrome', 'Firefox']) {
+    const manifest = JSON.parse(readFileSync(join(ROOT, name, 'manifest.json'), 'utf8'));
+    assert.equal(manifest.content_scripts[0].js[0], 'components/shared.js', name);
+    assert.ok(manifest.content_scripts.every((entry) => entry.run_at === 'document_start'), name);
+  }
+});
+
+test('the firefox build declares Android support', () => {
+  build('firefox');
+  const manifest = JSON.parse(readFileSync(join(work, 'out/dist/manifest.json'), 'utf8'));
+  assert.deepEqual(manifest.browser_specific_settings.gecko_android, {});
 });

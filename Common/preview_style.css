@@ -1,53 +1,150 @@
-/* preview_style.css */
+/* preview_style.css: every style of the preview UI. It exists only inside the extension's shadow root (the build turns it into
+   components/style.js); nothing here is ever applied to the host page. */
+
+/* The host element belongs to the page's DOM, so the page's CSS can reach it. `all: initial` plus !important (which, for a shadow
+   host, beats the page's own !important) keeps a reset stylesheet or `div { ... }` rule from moving or hiding it. */
 :host {
-  --preview-border-radius: 15px;
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 2147483647;
-  pointer-events: none;
+  all: initial !important;
+  display: block !important;
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  pointer-events: none !important;
+  --radius: 15px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --focus: #4c9ffe;
 }
 
-html {
-  scrollbar-gutter: stable;
+/* A preview loading during a press: built, not shown, not hit-tested. */
+:host([data-hidden]) {
+  visibility: hidden !important;
 }
 
-#link-preview-click-interceptor {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: auto;
+/* Shown, but the press that opened it is still down: its release must not land on the window. */
+:host([data-unarmed]) #link-preview-container,
+:host([data-unarmed]) #link-preview-backdrop {
+  pointer-events: none !important;
 }
-#link-preview-container {
-  position: absolute;
-  border-radius: var(--preview-border-radius);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-  display: flex;
-  flex-direction: column;
-  pointer-events: auto;
-  animation: fadeIn 0.3s forwards cubic-bezier(0.4, 0, 0.2, 1);
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
+/* --- Backdrop: dims and covers the page behind a modal preview (center stage, sheet) --- */
+#link-preview-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+  touch-action: none;
+}
+
+#link-preview-backdrop.is-modal {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* --- Window --- */
+#link-preview-container {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--radius);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+  pointer-events: auto;
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.3;
+  outline: none;
+  opacity: 0;
+}
+
+#link-preview-container.light {
+  background: rgba(255, 255, 255, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  color: #111;
+}
+
+#link-preview-container.dark {
+  background: rgba(30, 30, 30, 0.3);
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  color: #f1f1f1;
+}
+
+#link-preview-container.is-shown {
+  opacity: 1;
+  animation: fadeIn 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+#link-preview-container.is-closing {
+  opacity: 0;
+  transition: opacity 0.2s ease-out;
+  pointer-events: none;
+}
+
+/* Center stage: sized from the viewport, with no transform, so text in the frame stays crisp. */
 #link-preview-container.is-centered {
-  /* Hard-center utilizing viewport spacing for crisp pixel mapping */
-  top: 5vh !important;
-  left: 5vw !important;
-  width: 90vw !important;
-  height: 90vh !important;
-  position: fixed !important;
-  margin: 0 !important;
-  transform: none !important; /* Forces off any transforms to ensure crisp text */
-  animation-name: fadeInCenter;
+  top: 5vh;
+  left: 5vw;
+  width: 90vw;
+  height: 90vh;
+}
+
+#link-preview-container.is-centered.is-shown {
+  animation-name: fadeInPlace;
+}
+
+/* Sheet: the layout on a phone-sized viewport. Full width, anchored to the bottom, pulled down to dismiss. */
+#link-preview-container.is-sheet {
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  height: 88vh;
+  height: 88dvh;
+  border-radius: var(--radius) var(--radius) 0 0;
+  border-bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  transition: transform 0.2s ease-out;
+}
+
+/* The page behind a sheet is mostly covered, and a see-through title bar over its text is hard to read on a small screen. */
+#link-preview-container.is-sheet.light {
+  background: rgba(246, 246, 248, 0.97);
+}
+
+#link-preview-container.is-sheet.dark {
+  background: rgba(32, 32, 34, 0.97);
+}
+
+#link-preview-container.is-sheet.is-shown {
+  animation: sheetUp 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+#link-preview-container.is-sheet.is-closing {
+  transform: translateY(100%) !important;
+  transition: transform 0.2s ease-in, opacity 0.2s ease-in;
+}
+
+#link-preview-container.is-interacting {
+  transition: none;
+  user-select: none;
+}
+
+/* While the window is dragged or resized the frame must not swallow the pointer. */
+#link-preview-container.is-interacting #link-preview-content {
+  pointer-events: none;
 }
 
 @keyframes fadeIn {
   from {
-    transform: scale(0.95);
+    transform: scale(0.96);
     opacity: 0;
   }
   to {
@@ -55,24 +152,8 @@ html {
     opacity: 1;
   }
 }
-@keyframes fadeInCenter {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@keyframes fadeOut {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
 
-@keyframes loadedFade {
+@keyframes fadeInPlace {
   from {
     opacity: 0;
   }
@@ -81,37 +162,173 @@ html {
   }
 }
 
-#link-preview-container.light {
-  background: rgba(255, 255, 255, 0.45);
-  border: 2px solid rgba(255, 255, 255, 0.3);
+@keyframes sheetUp {
+  from {
+    transform: translateY(40%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
 }
-#link-preview-container.dark {
-  background: rgba(30, 30, 30, 0.3);
-  color: #f1f1f1;
-  border: 2px solid rgba(255, 255, 255, 0.15);
-}
-#link-preview-container iframe {
-  border-radius: 0 0 var(--preview-border-radius) var(--preview-border-radius);
-  width: 100%;
-  height: 100%;
-  border: none;
-}
+
+/* --- Title bar --- */
 #link-preview-address-bar {
+  position: relative;
   display: flex;
   align-items: center;
-  padding: 6px 10px;
-  border-radius: var(--preview-border-radius) var(--preview-border-radius) 0 0;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 13px;
   flex-shrink: 0;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: var(--radius) var(--radius) 0 0;
   backdrop-filter: blur(5px) saturate(150%);
   -webkit-backdrop-filter: blur(5px) saturate(150%);
   cursor: move;
   overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  /* Dragging the bar with a finger moves the window; the browser must not turn the gesture into a scroll. */
+  touch-action: none;
 }
 
-/* --- Loading Animation --- */
+.is-sheet #link-preview-address-bar {
+  cursor: grab;
+  padding: 14px 8px 6px;
+}
+
+/* The grab handle of the sheet. */
+.is-sheet #link-preview-address-bar::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.35;
+}
+
+.link-preview-nav-controls,
+.link-preview-controls {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2px;
+}
+
+.url-container {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 4px;
+  margin: 0 6px;
+}
+
+.link-preview-url {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14.5px;
+}
+
+#link-preview-container button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  position: relative;
+  width: 30px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.15s, background-color 0.15s;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+#link-preview-container button svg {
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+#link-preview-container button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+#link-preview-container button:focus-visible,
+.link-preview-popup-buttons button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  #link-preview-container button:not(:disabled):hover {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+#link-preview-container button:not(:disabled):active {
+  opacity: 1;
+  background: rgba(127, 127, 127, 0.25);
+}
+
+/* Fingers need bigger targets than mice. */
+@media (pointer: coarse) {
+  #link-preview-container button {
+    width: 40px;
+    height: 40px;
+  }
+
+  #link-preview-container button svg {
+    width: 21px;
+    height: 21px;
+  }
+}
+
+/* A sheet has no pocket or center stage to switch between, and little room. */
+.is-sheet #link-preview-restore,
+.is-sheet #link-preview-reload {
+  display: none;
+}
+
+#link-preview-copy .tick-icon {
+  position: absolute;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+#link-preview-copy.copied .copy-icon {
+  opacity: 0;
+}
+
+#link-preview-copy.copied .tick-icon {
+  opacity: 1;
+  transform: scale(1);
+}
+
+#link-preview-copy.copy-failed {
+  color: #e5484d;
+  opacity: 1;
+}
+
+/* --- Loading animation --- */
 @keyframes ocean-wave {
   0% {
     background-position: -200% 0;
@@ -126,207 +343,97 @@ html {
   animation: ocean-wave 3s linear infinite;
 }
 
-/* --- Light Theme Animation Colors --- */
-#link-preview-container.light #link-preview-address-bar.ocean-blue {
-  background-image: linear-gradient(
-    90deg,
-    transparent,
-    transparent,
-    rgba(0, 188, 255, 0.1),
-    rgba(0, 150, 255, 0.6),
-    rgba(60, 190, 255, 0.8),
-    rgba(0, 150, 255, 0.6),
-    rgba(0, 188, 255, 0.1)
-  );
-}
-#link-preview-container.light #link-preview-address-bar.ocean-orange {
-  background-image: linear-gradient(
-    90deg,
-    transparent,
-    transparent,
-    rgba(255, 140, 0, 0.1),
-    rgba(255, 165, 0, 0.6),
-    rgba(255, 180, 50, 0.8),
-    rgba(255, 165, 0, 0.6),
-    rgba(255, 140, 0, 0.1)
-  );
-}
-#link-preview-container.light #link-preview-address-bar.ocean-magenta {
-  background-image: linear-gradient(
-    90deg,
-    transparent,
-    transparent,
-    rgba(255, 0, 255, 0.1),
-    rgba(255, 80, 220, 0.6),
-    rgba(255, 120, 240, 0.8),
-    rgba(255, 80, 220, 0.6),
-    rgba(255, 0, 255, 0.1)
-  );
+.light #link-preview-address-bar.ocean-blue {
+  background-image: linear-gradient(90deg, transparent, transparent, rgba(0, 188, 255, 0.1), rgba(0, 150, 255, 0.6),
+    rgba(60, 190, 255, 0.8), rgba(0, 150, 255, 0.6), rgba(0, 188, 255, 0.1));
 }
 
-/* --- Dark Theme Animation Colors --- */
-#link-preview-container.dark #link-preview-address-bar.ocean-blue {
-  background-image: linear-gradient(
-    90deg,
-    transparent,
-    transparent,
-    rgba(10, 132, 255, 0.1),
-    rgba(10, 132, 255, 0.7),
-    rgba(50, 170, 255, 0.9),
-    rgba(10, 132, 255, 0.7),
-    rgba(10, 132, 255, 0.1)
-  );
-}
-#link-preview-container.dark #link-preview-address-bar.ocean-orange {
-  background-image: linear-gradient(
-    90deg,
-    transparent,
-    transparent,
-    rgba(255, 159, 10, 0.1),
-    rgba(255, 159, 10, 0.7),
-    rgba(255, 180, 60, 0.9),
-    rgba(255, 159, 10, 0.7),
-    rgba(255, 159, 10, 0.1)
-  );
-}
-#link-preview-container.dark #link-preview-address-bar.ocean-magenta {
-  background-image: linear-gradient(
-    90deg,
-    transparent,
-    transparent,
-    rgba(191, 90, 242, 0.1),
-    rgba(191, 90, 242, 0.7),
-    rgba(220, 130, 255, 0.9),
-    rgba(191, 90, 242, 0.7),
-    rgba(191, 90, 242, 0.1)
-  );
+.light #link-preview-address-bar.ocean-orange {
+  background-image: linear-gradient(90deg, transparent, transparent, rgba(255, 140, 0, 0.1), rgba(255, 165, 0, 0.6),
+    rgba(255, 180, 50, 0.8), rgba(255, 165, 0, 0.6), rgba(255, 140, 0, 0.1));
 }
 
-#link-preview-container.light #link-preview-address-bar {
-  color: #111;
+.light #link-preview-address-bar.ocean-magenta {
+  background-image: linear-gradient(90deg, transparent, transparent, rgba(255, 0, 255, 0.1), rgba(255, 80, 220, 0.6),
+    rgba(255, 120, 240, 0.8), rgba(255, 80, 220, 0.6), rgba(255, 0, 255, 0.1));
 }
-.url-container {
-  flex-grow: 1;
+
+.dark #link-preview-address-bar.ocean-blue {
+  background-image: linear-gradient(90deg, transparent, transparent, rgba(10, 132, 255, 0.1), rgba(10, 132, 255, 0.7),
+    rgba(50, 170, 255, 0.9), rgba(10, 132, 255, 0.7), rgba(10, 132, 255, 0.1));
+}
+
+.dark #link-preview-address-bar.ocean-orange {
+  background-image: linear-gradient(90deg, transparent, transparent, rgba(255, 159, 10, 0.1), rgba(255, 159, 10, 0.7),
+    rgba(255, 180, 60, 0.9), rgba(255, 159, 10, 0.7), rgba(255, 159, 10, 0.1));
+}
+
+.dark #link-preview-address-bar.ocean-magenta {
+  background-image: linear-gradient(90deg, transparent, transparent, rgba(191, 90, 242, 0.1), rgba(191, 90, 242, 0.7),
+    rgba(220, 130, 255, 0.9), rgba(191, 90, 242, 0.7), rgba(191, 90, 242, 0.1));
+}
+
+/* --- Notice: a slim line under the bar when a page does not seem to load --- */
+#link-preview-notice {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+  background: #fff3cd;
+  color: #3d3000;
+  border-top: 1px solid rgba(127, 127, 127, 0.25);
+}
+
+.dark #link-preview-notice {
+  background: #4a3f1c;
+  color: #fff3cd;
+}
+
+#link-preview-notice[hidden] {
+  display: none;
+}
+
+#link-preview-notice span {
+  flex: 1 1 12em;
   min-width: 0;
-  display: flex;
-  align-items: center;
-  overflow: hidden; /* Important for text-overflow to work */
-  margin: 0 10px 0 8px; /* Adds some space around the url block */
 }
 
-.link-preview-url {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 14.5px;
-  user-select: none;
-}
-.link-preview-nav-controls {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  margin-right: 5px;
-  /* overflow:hidden; */
-}
-
-.link-preview-nav-controls button {
-  background: transparent;
-  border: none;
-  font-size: 24px;
-  font-weight: bold;
-  cursor: pointer;
-  padding: 0 5px;
-  color: inherit;
-  opacity: 0.7;
-  transition:
-    opacity 0.2s,
-    transform 0.2s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* .link-preview-nav-controls button svg {
-    width: 20px;
-    height: 20px;
-} */
-
-.link-preview-nav-controls button:disabled {
-  opacity: 0.3;
-  cursor: default;
-  transform: none;
-}
-
-.link-preview-nav-controls button:not(:disabled):hover {
+#link-preview-container #link-preview-notice-open {
+  width: auto;
+  padding: 0 10px;
+  font-weight: 600;
   opacity: 1;
-  transform: scale(1.1);
-}
-.link-preview-controls {
-  flex-shrink: 0;
-  margin-left: auto;
-  padding-left: 15px;
+  background: rgba(127, 127, 127, 0.2);
   white-space: nowrap;
-  display: flex;
-  align-items: center;
-  /* overflow: hidden; */
 }
-.link-preview-controls button,
-#link-preview-copy {
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  padding: 0 8px;
-  color: inherit;
-  opacity: 0.7;
-  transition:
-    opacity 0.2s,
-    transform 0.2s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+
+/* --- Content --- */
+#link-preview-content {
   position: relative;
-}
-.link-preview-controls button svg,
-#link-preview-copy svg {
-  width: 18px;
-  height: 18px;
-}
-
-#link-preview-restore {
-  margin-right: 12px;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 0 0 calc(var(--radius) - 2px) calc(var(--radius) - 2px);
 }
 
-#link-preview-enlarge {
-  margin-right: 5px;
+.dark #link-preview-content {
+  border-top-color: rgba(255, 255, 255, 0.1);
 }
 
-.link-preview-controls button:hover {
-  opacity: 1;
-  transform: scale(1.1);
-}
-
-#link-preview-copy .tick-icon {
-  position: absolute;
-  opacity: 0;
-  transform: scale(0.5);
-  transition:
-    opacity 0.2s,
-    transform 0.2s;
-}
-
-#link-preview-copy.copied .copy-icon {
-  opacity: 0;
-}
-
-#link-preview-copy.copied .tick-icon {
-  opacity: 1;
-  transform: scale(1);
+.is-sheet #link-preview-content {
+  border-radius: 0;
 }
 
 #link-preview-iframe {
-  flex-grow: 1;
-  border: none;
-  border-top: 1px solid rgba(0, 0, 0, 0.1);
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  border: 0;
   background: transparent;
   visibility: hidden;
   opacity: 0;
@@ -335,134 +442,174 @@ html {
 
 #link-preview-iframe.loaded {
   visibility: visible;
-  background: #fff;
   opacity: 1;
-  animation: loadedFade 1s;
+  background: #fff;
 }
 
-#link-preview-container.dark #link-preview-iframe {
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-#link-preview-container.dark #link-preview-iframe.loaded {
+.dark #link-preview-iframe.loaded {
   background: #1e1e1e;
 }
+
 #link-preview-image {
-  flex-grow: 1;
-  object-fit: contain;
+  flex: 1 1 auto;
   width: 100%;
   height: 100%;
+  min-height: 0;
+  object-fit: contain;
 }
+
+/* --- Resize handles --- */
 .resize-handle {
   position: absolute;
-  z-index: 100;
+  z-index: 1;
+  touch-action: none;
 }
+
+.is-sheet .resize-handle {
+  display: none;
+}
+
+.resize-handle.n,
+.resize-handle.s {
+  left: 14px;
+  right: 14px;
+  height: 10px;
+  cursor: ns-resize;
+}
+
+.resize-handle.e,
+.resize-handle.w {
+  top: 14px;
+  bottom: 14px;
+  width: 10px;
+  cursor: ew-resize;
+}
+
 .resize-handle.ne,
 .resize-handle.nw,
 .resize-handle.se,
 .resize-handle.sw {
-  width: 10px;
-  height: 10px;
+  width: 16px;
+  height: 16px;
 }
+
 .resize-handle.n,
-.resize-handle.s {
-  width: 90%;
-  height: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  cursor: ns-resize;
-}
-.resize-handle.e,
-.resize-handle.w {
-  height: 90%;
-  width: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  cursor: ew-resize;
-}
-.resize-handle.n {
-  top: -5px;
-}
-.resize-handle.s {
-  bottom: -5px;
-}
-.resize-handle.e {
-  right: -5px;
-}
-.resize-handle.w {
-  left: -5px;
-}
-.resize-handle.ne {
-  top: -5px;
-  right: -5px;
-  cursor: ne-resize;
-}
+.resize-handle.ne,
 .resize-handle.nw {
   top: -5px;
-  left: -5px;
-  cursor: nw-resize;
 }
-.resize-handle.se {
-  bottom: -5px;
-  right: -5px;
-  cursor: se-resize;
-}
+
+.resize-handle.s,
+.resize-handle.se,
 .resize-handle.sw {
   bottom: -5px;
-  left: -5px;
-  cursor: sw-resize;
 }
 
-/* --- Generic Warning Popup Styles --- */
+.resize-handle.e,
+.resize-handle.ne,
+.resize-handle.se {
+  right: -5px;
+}
 
+.resize-handle.w,
+.resize-handle.nw,
+.resize-handle.sw {
+  left: -5px;
+}
+
+.resize-handle.ne,
+.resize-handle.sw {
+  cursor: nesw-resize;
+}
+
+.resize-handle.nw,
+.resize-handle.se {
+  cursor: nwse-resize;
+}
+
+@media (pointer: coarse) {
+  .resize-handle.n,
+  .resize-handle.s {
+    height: 22px;
+  }
+
+  .resize-handle.e,
+  .resize-handle.w {
+    width: 22px;
+  }
+
+  .resize-handle.ne,
+  .resize-handle.nw,
+  .resize-handle.se,
+  .resize-handle.sw {
+    width: 30px;
+    height: 30px;
+  }
+
+  .resize-handle.n,
+  .resize-handle.ne,
+  .resize-handle.nw {
+    top: -11px;
+  }
+
+  .resize-handle.s,
+  .resize-handle.se,
+  .resize-handle.sw {
+    bottom: -11px;
+  }
+
+  .resize-handle.e,
+  .resize-handle.ne,
+  .resize-handle.se {
+    right: -11px;
+  }
+
+  .resize-handle.w,
+  .resize-handle.nw,
+  .resize-handle.sw {
+    left: -11px;
+  }
+}
+
+/* --- Warning dialogs --- */
 .link-preview-warning-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  background-color: rgba(0, 0, 0, 0.5);
-  z-index: 2147483646;
-  opacity: 1;
-  transition: opacity 0.3s ease;
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
   pointer-events: auto;
+  touch-action: none;
 }
 
 .link-preview-warning-popup {
-  position: fixed;
+  position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 380px;
-  padding: 20px;
-  border-radius: 16px;
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-  z-index: 2147483647;
-  text-align: center;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
-  animation: fadeInCenter 0.3s forwards cubic-bezier(0.4, 0, 0.2, 1);
+  width: min(380px, calc(100vw - 32px));
+  padding: 20px;
+  border-radius: 16px;
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+  font-family: var(--font);
+  text-align: center;
   pointer-events: auto;
-}
-
-/* Glassmorphism Styles */
-.link-preview-warning-popup.light {
-  background: rgba(255, 255, 255, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.4);
   backdrop-filter: blur(10px) saturate(180%);
   -webkit-backdrop-filter: blur(10px) saturate(180%);
+  animation: fadeInPlace 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.link-preview-warning-popup.light {
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.4);
   color: #1a1a1a;
 }
 
 .link-preview-warning-popup.dark {
-  background: rgba(40, 40, 40, 0.65);
+  background: rgba(40, 40, 40, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(10px) saturate(180%);
-  -webkit-backdrop-filter: blur(10px) saturate(180%);
   color: #f0f0f0;
 }
 
@@ -475,95 +622,67 @@ html {
 }
 
 .link-preview-warning-popup .warning-icon {
+  flex-shrink: 0;
   width: 28px;
   height: 28px;
-  flex-shrink: 0;
 }
+
 #link-preview-http-warning .warning-icon {
-  color: #ffc107; /* A nice warning yellow */
+  color: #ffc107;
 }
+
 #link-preview-context-warning .warning-icon {
-  color: #0d6efd; /* Blue for info */
+  color: #0d6efd;
 }
 
 .link-preview-warning-popup h3 {
   margin: 0;
   font-size: 18px;
   font-weight: 600;
-  text-align: left;
 }
 
 .link-preview-warning-popup p {
+  width: 100%;
   margin: 0;
   font-size: 14px;
   line-height: 1.5;
   opacity: 0.9;
-  text-align: center;
-  width: 100%;
 }
 
-/* Button Styles */
 .link-preview-popup-buttons {
-  margin-top: 12px;
   display: flex;
   justify-content: center;
   gap: 12px;
   width: 100%;
+  margin-top: 12px;
 }
 
 .link-preview-popup-buttons button {
-  flex-grow: 1;
+  flex: 1 1 0;
+  min-height: 40px;
   padding: 10px 16px;
-  border: none;
+  border: 0;
   border-radius: 8px;
+  background: rgba(127, 127, 127, 0.2);
+  color: inherit;
+  font: 600 14px var(--font);
   cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
-  transition: all 0.2s;
+  touch-action: manipulation;
 }
 
-/* Light Theme Buttons */
-.link-preview-warning-popup.light
-  .link-preview-popup-buttons
-  button:first-child {
-  background-color: rgba(0, 0, 0, 0.08);
-  color: #333;
-}
-.link-preview-warning-popup.light
-  .link-preview-popup-buttons
-  button:first-child:hover {
-  background-color: rgba(0, 0, 0, 0.12);
-}
-.link-preview-warning-popup.light
-  .link-preview-popup-buttons
-  button:last-child {
-  background-color: #007bff;
-  color: white;
-}
-.link-preview-warning-popup.light
-  .link-preview-popup-buttons
-  button:last-child:hover {
-  background-color: #0056b3;
+.link-preview-popup-buttons button.primary {
+  background: #0d6efd;
+  color: #fff;
 }
 
-/* Dark Theme Buttons */
-.link-preview-warning-popup.dark
-  .link-preview-popup-buttons
-  button:first-child {
-  background-color: rgba(255, 255, 255, 0.1);
-  color: #f0f0f0;
-}
-.link-preview-warning-popup.dark
-  .link-preview-popup-buttons
-  button:first-child:hover {
-  background-color: rgba(255, 255, 255, 0.15);
-}
-.link-preview-warning-popup.dark .link-preview-popup-buttons button:last-child {
-  background-color: #0d6efd;
-  color: white;
-}
-.link-preview-warning-popup.dark
-  .link-preview-popup-buttons
-  button:last-child:hover {
-  background-color: #0b5ed7;
+@media (prefers-reduced-motion: reduce) {
+  #link-preview-container,
+  #link-preview-container.is-shown,
+  #link-preview-container.is-sheet,
+  #link-preview-backdrop,
+  .link-preview-warning-popup,
+  #link-preview-address-bar.is-loading {
+    animation: none !important;
+    transition: none !important;
+  }
 }

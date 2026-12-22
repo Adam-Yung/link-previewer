@@ -346,3 +346,32 @@ body.dark-theme .separator { background-color: var(--border-dark); }
   border-color: #e53935 !important;
   box-shadow: 0 0 0 2px rgba(229, 57, 53, 0.2) !important;
 }
+
+/* --- Rows with a switch (label left, switch right, description below) --- */
+.form-row { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; }
+.form-row > label:first-child { margin-bottom: 0; }
+.form-row .toggle-switch { top: 0; margin: 0; }
+.form-row .description { grid-column: 1 / -1; }
+
+/* --- Disabled sites --- */
+#disabled-sites-list { list-style: none; margin: 0; padding: 0; }
+#disabled-sites-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-family: monospace; font-size: 14px; }
+#disabled-sites-list li span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site-remove { flex-shrink: 0; min-height: 30px; padding: 4px 12px; border: 1px solid var(--border-light); border-radius: 6px;
+  background: transparent; color: inherit; font-size: 13px; cursor: pointer; }
+body.dark-theme .site-remove { border-color: var(--border-dark); }
+.empty-note { margin: 0 0 12px; font-size: 13px; color: var(--subtle-text); }
+body.dark-theme .empty-note { color: var(--subtle-text-dark); }
+[hidden] { display: none !important; }
+
+/* --- Opened as a page of its own (add-on manager, Android): fill the screen instead of a fixed popup box --- */
+html.is-page body { width: auto; max-width: 560px; height: 100vh; height: 100dvh; margin: 0 auto; zoom: 1; }
+
+/* Touch screens: no hover to reveal the descriptions, and fingers need room. */
+@media (hover: none) {
+  .description { opacity: 1; max-height: none; margin-top: 4px; }
+}
+@media (pointer: coarse) {
+  input[type="number"], input[type="text"], select, .key-capture { min-height: 44px; font-size: 16px; }
+  .site-remove { min-height: 40px; }
+}
