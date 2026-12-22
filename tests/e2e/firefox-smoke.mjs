@@ -139,6 +139,7 @@ async function run(bidi, fixtures) {
     await bidi.send('input.releaseActions', { context: frame.context }).catch(() => {});
   };
 
+  const openAndNavigate = async () => {
   await openHost();
   await press(await centerIn(ctx, '#target'), 800);
   const opened = await tryUntil(async () => { const p = await preview(); return p.visible && p.src ? p : null; }, 5000);
@@ -163,6 +164,9 @@ async function run(bidi, fixtures) {
   await key(ESCAPE);
   check('the close key closes the preview', await tryUntil(async () => !(await preview()).open, 3000));
 
+  };
+
+  const clicks = async () => {
   await openHost();
   await press(await centerIn(ctx, '#plain'), 60, [SHIFT]);
   const shifted = await tryUntil(async () => { const p = await preview(); return p.visible ? p : null; }, 5000);
@@ -176,6 +180,9 @@ async function run(bidi, fixtures) {
   const hits = fixtures.requests.filter((r) => r.at >= before && r.path === '/slow.html').length;
   check('a short click follows the link with a single request', followed && hits === 1, `requests=${hits}`);
 
+  };
+
+  const styleAndLocation = async () => {
   // The UI's stylesheet is constructed, not inline; a page policy that forbids inline styles must not leave the window unstyled.
   await openHost('/strict.html');
   await press(await centerIn(ctx, '#target'), 800);
@@ -191,6 +198,9 @@ async function run(bidi, fixtures) {
   check('the address bar follows a redirect', landed, landed?.url || '');
   await key(ESCAPE);
 
+  };
+
+  const pushStateAndTouch = async () => {
   // MV2 senders carry no documentId: the background asks the page whether the same preview is still there.
   await openHost();
   await press(await centerIn(ctx, '#target'), 800);
@@ -212,6 +222,9 @@ async function run(bidi, fixtures) {
     touched && (await evalPage('location.pathname')) === '/host.html', touched?.url || '');
   await key(ESCAPE);
 
+  };
+
+  const dragOpensNothing = async () => {
   await openHost();
   const c = await centerIn(ctx, '#target');
   await pointer(ctx, [{ type: 'pointerMove', x: c.x, y: c.y }, { type: 'pointerDown', button: 0 },
@@ -219,6 +232,9 @@ async function run(bidi, fixtures) {
   await bidi.send('input.releaseActions', { context: ctx });
   await sleep(400);
   check('dragging from a link opens no preview', !(await preview()).open);
+  };
+
+  for (const section of [openAndNavigate, clicks, styleAndLocation, pushStateAndTouch, dragOpensNothing]) await section();
 }
 
 if (!process.env.LP_SKIP_BUILD) execFileSync(join(ROOT, 'tools/build.sh'), ['firefox'], { cwd: ROOT, stdio: 'ignore' });
