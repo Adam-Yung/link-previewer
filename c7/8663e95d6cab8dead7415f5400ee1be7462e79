@@ -1,0 +1,47 @@
+Firefox/manifest.json
+  s_86b8c0060256d1::t_470f390ed52c6f 58
+Chrome/manifest.json
+  s_86b8c0060256d1::t_470f390ed52c6f 56
+CHANGELOG
+  s_86b8c0060256d1::t_6b77f72c92c275 1-14
+README.md
+  s_86b8c0060256d1::t_6b77f72c92c275 4
+docs/code/tools/build.sh.md
+  s_86b8c0060256d1::t_6b77f72c92c275 17-18
+docs/guides/build-release.md
+  s_86b8c0060256d1::t_6b77f72c92c275 3
+docs/decisions/revamp-3.md
+  s_86b8c0060256d1::t_6b77f72c92c275 101-106
+tools/icon.svg
+  s_86b8c0060256d1::t_470f390ed52c6f 1-6
+docs/status.md
+  s_86b8c0060256d1::t_6b77f72c92c275 3-4,15-16
+package.json
+  s_86b8c0060256d1::t_6b77f72c92c275 3
+"Common/icons/link-previewer 128x128.png"
+  s_86b8c0060256d1::t_306731b9cbca41 2-3
+"Common/icons/link-previewer 48x48.png"
+  s_86b8c0060256d1::t_c0f5bfa51c8fc8 2-3
+"Common/icons/link-previewer 96x96.png"
+  s_86b8c0060256d1::t_8dada80395f29f 2-3
+Common/icons/link-previewer.png
+  s_86b8c0060256d1::t_6dd7febf0f2680 2-3
+package-lock.json
+  s_86b8c0060256d1::t_42db5684386ffc 3,9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "c78663e95d6cab8dead7415f5400ee1be7462e79",
+  "prompts": {},
+  "sessions": {
+    "s_86b8c0060256d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "132d7c4f-cee2-46d3-8320-9e288d9bb693",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Adam Yung <adyung@paloaltonetworks.com>"
+    }
+  }
+}
