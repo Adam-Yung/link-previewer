@@ -26,6 +26,15 @@ export function findChrome() {
   return null;
 }
 
+// The binary to launch, or an error that says what to do about it.
+export function requireChrome() {
+  const bin = findChrome();
+  if (bin) return bin;
+  const why = process.env.LP_CHROME ? `LP_CHROME=${process.env.LP_CHROME} does not exist`
+    : 'none in the Playwright browser caches and LP_CHROME is not set';
+  throw new Error(`Chrome not found: ${why}. Install Chrome for Testing through Playwright, or set LP_CHROME to a Chrome binary.`);
+}
+
 // LP_CHROME_ARGS adds flags (space separated). Chrome refuses to run sandboxed as root (containers, CI), so root gets --no-sandbox.
 function extraArgs() {
   const args = (process.env.LP_CHROME_ARGS || '').split(' ').filter(Boolean);
@@ -34,8 +43,7 @@ function extraArgs() {
 }
 
 export async function launchBrowser(extensionDir) {
-  const bin = findChrome();
-  if (!bin) throw new Error('Chrome not found (install Chrome for Testing via Playwright, or set LP_CHROME)');
+  const bin = requireChrome();
   const profile = mkdtempSync(join(tmpdir(), 'lp-profile-'));
   const proc = spawn(bin, [
     '--headless=new',

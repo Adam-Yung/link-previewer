@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { launchBrowser } from './browser.mjs';
+import { launchBrowser, requireChrome } from './browser.mjs';
 import { startFixtures } from './fixtures.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -15,7 +15,18 @@ export function buildChrome() {
   execFileSync(join(ROOT, 'tools/build.sh'), ['chrome'], { cwd: ROOT, stdio: 'ignore' });
 }
 
+// A throw from a test hook would fail every test in the file with the same message, so a missing Chrome ends the file's process.
+function exitWithoutChrome() {
+  try {
+    requireChrome();
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
+}
+
 export async function setup() {
+  exitWithoutChrome(); // before the build and the fixture server, whose open socket would keep the process alive until the timeout
   buildChrome();
   const fixtures = await startFixtures();
   const browser = await launchBrowser(DIST);

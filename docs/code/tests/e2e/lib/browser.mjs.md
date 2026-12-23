@@ -7,6 +7,8 @@ Starts Chrome headless in a fresh profile, deleted on close: Chrome for Testing 
   unpacked installer as Load unpacked on `chrome://extensions`. Branded Google Chrome ignores `--load-extension` since 137, so the
   flag would only work in Chrome for Testing. Verified on Google Chrome 156 on prisma-vm: 23/23 (2026-11-26).
 
+- `requireChrome()` is where a missing Chrome is reported: it names a bad `LP_CHROME` path, or says that neither the caches nor
+  `LP_CHROME` gave one.
 - `*.test` hosts resolve to 127.0.0.1 and certificate errors are ignored, so the local fixtures act like real HTTPS sites on different
   sites (`host.test`, `target.test`). The extension refuses to preview plain HTTP, so HTTPS is required.
 - The extension's service worker is found by manifest name: Chrome for Testing runs built-in component extensions with service workers
