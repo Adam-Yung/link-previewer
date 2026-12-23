@@ -16,8 +16,9 @@ const FRAME_RESPONSE_HEADERS = [
   { header: 'cross-origin-embedder-policy', operation: 'remove' },
   { header: 'cross-origin-resource-policy', operation: 'remove' },
 ];
-// Cookies set inside a cross-site frame are rejected unless SameSite=None, which breaks consent and login flows in the preview. Only
-// for a preview the user has seen: a hidden one may be an ordinary click, and a downgraded cookie outlives the preview.
+// Meant to let cookies set inside the cross-site preview survive, by making them SameSite=None. It does not work in Chrome: "append"
+// adds a Set-Cookie line of its own, which Chrome drops as empty, and no other cookie changes (tests/e2e/cookies.test.mjs). Sent only
+// for a preview the user has seen.
 const COOKIE_DOWNGRADE = { header: 'set-cookie', operation: 'append', value: '; SameSite=None; Secure' };
 
 function responseHeaders(speculative) {
@@ -71,7 +72,7 @@ function buildRules() {
 
 let ruleUpdateQueue = Promise.resolve();
 
-// Rule updates are asynchronous; chaining them keeps a slow update from landing after a newer one. The extension owns every session
+// Resolves to whether this rebuild was installed. Rule updates are asynchronous; chaining them keeps a slow update from landing after a newer one. The extension owns every session
 // rule, so each rebuild removes whatever is installed: session rules outlive a service-worker restart, in-memory bookkeeping does not.
 function syncRules() {
   ruleUpdateQueue = ruleUpdateQueue.then(async () => {
@@ -80,7 +81,12 @@ function syncRules() {
     const change = addRules.length ? { removeRuleIds, addRules } : { removeRuleIds };
     await chrome.declarativeNetRequest.updateSessionRules(change);
     log(`[BACKGROUND] Header rules now cover tabs: ${[...previewingTabs.keys()].join(', ') || 'none'}`);
-  }).catch((error) => log(`[BACKGROUND] Rule update failed: ${error}`, 'error'));
+    return true;
+  }).catch((error) => {
+    log(`[BACKGROUND] Rule update failed: ${error}`, 'error');
+    return false;
+  });
+  return ruleUpdateQueue;
 }
 
 function persistPreviewingTabs() {
@@ -90,7 +96,7 @@ function persistPreviewingTabs() {
 function startPreview(tabId, hostUrl, speculative, documentId) {
   previewingTabs.set(tabId, { host: hostnameOf(hostUrl), speculative: Boolean(speculative), documentId });
   persistPreviewingTabs();
-  syncRules();
+  return syncRules();
 }
 
 function stopPreview(tabId) {
@@ -154,10 +160,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   const fromPage = sender.frameId === 0;
   if (request.action === message.prepareToPreview && fromPage) {
     afterRestore(() => {
-      startPreview(tabId, sender.url || sender.tab.url, request.speculative, sender.documentId);
+      const installed = startPreview(tabId, sender.url || sender.tab.url, request.speculative, sender.documentId);
       // Answered only once the rules are installed: the page creates the frame on this answer, and a frame that asks for its page
       // before the rules exist is refused by the page's own framing headers.
-      ruleUpdateQueue.then(() => sendResponse({ ready: true }));
+      installed.then((ready) => sendResponse({ ready }));
     })();
     return true; // answered asynchronously
   }
