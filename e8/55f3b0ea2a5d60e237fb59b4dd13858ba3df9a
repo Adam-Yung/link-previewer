@@ -1,0 +1,39 @@
+tests/e2e/firefox-smoke.mjs
+  s_86b8c0060256d1::t_470f390ed52c6f 187-199,201-202,255
+  s_86b8c0060256d1::t_976668d27a1356 125-126,181,200
+Common/preview_style.css
+  s_86b8c0060256d1::t_470f390ed52c6f 18-19,24-25
+  s_86b8c0060256d1::t_1dd9e5f3a24809 26-27
+tests/e2e/window.test.mjs
+  s_86b8c0060256d1::t_470f390ed52c6f 249-268
+docs/code/tests/e2e/firefox-smoke.mjs.md
+  s_86b8c0060256d1::t_6b77f72c92c275 17-18,20-21
+docs/code/tests/e2e/lib/browser.mjs.md
+  s_86b8c0060256d1::t_6b77f72c92c275 25
+docs/features/touch.md
+  s_86b8c0060256d1::t_6b77f72c92c275 3
+docs/guides/testing.md
+  s_86b8c0060256d1::t_6b77f72c92c275 3,23
+docs/todo.md
+  s_86b8c0060256d1::t_6b77f72c92c275 5
+tests/e2e/lib/browser.mjs
+  s_86b8c0060256d1::t_470f390ed52c6f 154,157,160
+docs/code/Common/components/ui.js.md
+  s_86b8c0060256d1::t_6b77f72c92c275 7-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "e855f3b0ea2a5d60e237fb59b4dd13858ba3df9a",
+  "prompts": {},
+  "sessions": {
+    "s_86b8c0060256d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "132d7c4f-cee2-46d3-8320-9e288d9bb693",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Adam Yung <adyung@paloaltonetworks.com>"
+    }
+  }
+}
