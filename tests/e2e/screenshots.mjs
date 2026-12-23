@@ -17,6 +17,7 @@ const HOST_URL = 'https://fernwick.test/reading-list';
 const ARTICLE_LINK = '#bread';
 const ARTICLE_TITLE = 'A patient loaf';
 
+// Invented pages served here, not the shared fixtures: those look like test pages, and a listing must show no real site or name.
 const page = (title, style, body) => `<!doctype html><meta charset="utf-8"><title>${title}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{margin:0;font:16px/1.6 system-ui,sans-serif;color:#1d2733} a{color:#1f5fbf} ${style}</style>${body}`;
@@ -111,6 +112,7 @@ async function openList(browser, { width, height, scale, mobile }) {
 // preview frame at a different scale than the page around it.
 async function shoot(port, name, screen, open) {
   // Every *.test host, on any port, goes to the site above: the address bar shows URLs without a port.
+  // The scale is a launch flag: set through CDP emulation alone, the cross-site frame is drawn at another scale than the page.
   const browser = await launchBrowser(DIST,
     { args: [`--host-resolver-rules=MAP *.test 127.0.0.1:${port}`, `--force-device-scale-factor=${screen.scale}`, '--hide-scrollbars'] });
   try {

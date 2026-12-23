@@ -15,3 +15,5 @@
 - Checked on 2026-12-22: 73 unit tests, lint, structure ratchet and doc gates on the owner's Mac; 57 e2e in Google Chrome 156 and 14/14
   in Firefox 159 on prisma-vm; the 3.0.0 suites in Chrome for Testing 1243 and Firefox 162 in a Linux container. The e2e suites cannot
   run on the owner's Mac (`docs/guides/testing.md`). **Not verified:** any real phone, Firefox for Android, real sites (`docs/todo.md`).
+- Since 3.0.1, not released: a failed header-rule update is no longer answered as ready; the e2e suite stops at once without
+  Chrome; `tests/e2e/screenshots.mjs` makes the store screenshots; the Chrome cookie rewrite was measured and does nothing.

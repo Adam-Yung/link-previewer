@@ -72,8 +72,8 @@ function buildRules() {
 
 let ruleUpdateQueue = Promise.resolve();
 
-// Resolves to whether this rebuild was installed. Rule updates are asynchronous; chaining them keeps a slow update from landing after a newer one. The extension owns every session
-// rule, so each rebuild removes whatever is installed: session rules outlive a service-worker restart, in-memory bookkeeping does not.
+// Resolves to whether this rebuild was installed. Rule updates are asynchronous; chaining them keeps a slow update from landing
+// after a newer one. The extension owns every session rule, so each rebuild removes whatever is installed: session rules outlive a service-worker restart, in-memory bookkeeping does not.
 function syncRules() {
   ruleUpdateQueue = ruleUpdateQueue.then(async () => {
     const addRules = buildRules();
