@@ -98,3 +98,9 @@ All entries 2026-12-22, from one work session asked to rebuild for reliability, 
 - **What:** the rebuild ships as 3.0.0. The owner asked to "update the version number and create a release on github"; the number was
   picked by the session, from the name the rebuild already had in these docs.
 - **Why a major version:** a long touch now replaces the browser's link menu by default, and there is a new permission.
+
+## 3.0.1: `activeTab` dropped in Chrome, new icon (2026-12-22)
+- **What:** Chrome's manifest no longer asks for `activeTab`; a new icon in both browsers.
+- **Why:** the Chrome Web Store rejects permissions that are not needed. Its one use, the settings popup reading the current tab's
+  address, is covered by `<all_urls>` (address still readable, all e2e tests pass without it). The old icon was unreadable at 16 px.
+- **Firefox keeps `activeTab`:** the popup was not tested there without it. The owner agreed to the fixes and the release.

@@ -55,7 +55,7 @@
     }
   ],
   "browser_action": {
-    "default_icon": "icons/link-previewer 128x128.png",
+    "default_icon": "icons/link-previewer 96x96.png",
     "default_title": "Link Previewer Settings",
     "default_popup": "options/options.html"
   },

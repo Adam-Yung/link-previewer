@@ -1,6 +1,6 @@
 # Build and release
 
-> Verified: 2026-12-22 15:47 · Sources: `tools/build.sh`, `package.json`, `.github/workflows/release.yml`
+> Verified: 2026-12-22 17:14 · Sources: `tools/build.sh`, `package.json`, `.github/workflows/release.yml`
 
 - `npm run build chrome` or `npm run build firefox` runs `tools/build.sh`; the unpacked extension is in `out/dist`, the zip in `out/`.
 - Load it: Chrome `chrome://extensions` → Developer mode → Load unpacked → `out/dist`. Firefox `about:debugging` → This Firefox → Load

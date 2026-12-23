@@ -1,3 +1,17 @@
+## [3.0.1] - 2026-12-22
+
+### Fixed
+
+* Shift+click works again on links that lie where the preview opens (by default the right half of the page); 3.0.0 ignored it
+* A slow click on such a link follows it again instead of opening a preview
+
+### Changed
+
+* New icon, readable at toolbar size
+* Chrome: the `activeTab` permission is gone; the access to sites the extension already has covers its one use
+
+---
+
 ## [3.0.0] - 2026-12-22
 
 The rebuild described in `docs/decisions/revamp-3.md`.
