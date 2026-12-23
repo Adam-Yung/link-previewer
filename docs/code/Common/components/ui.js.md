@@ -4,7 +4,8 @@ Builds, navigates and closes the preview window. One record, `state.preview`, ho
 
 ## Opening
 - **Two-step open.** `createPreview(url, { hidden: true })` builds everything and starts the load while showing nothing (the host has
-  `data-hidden`: not visible, not hit-tested, so the click the user may still be making reaches the page). `revealPreview()` shows it
+  `data-hidden`: not visible, not hit-tested, so the click the user may still be making reaches the page; the frame sets its own `visibility`
+  once loaded, so the stylesheet switches pointer events off as well. Tests: "lying where the preview opens" in both e2e suites). `revealPreview()` shows it
   and only then takes over the page (close key, backdrop, scroll lock, focus). `discardSpeculativePreview()` removes an unrevealed
   preview and clears the header rules. A hidden preview is announced to the background as `speculative`, which holds back the cookie
   rewrite until the reveal asks for the full rules.

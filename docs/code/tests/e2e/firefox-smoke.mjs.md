@@ -14,5 +14,8 @@ does not pick it up.
 - The profile turns the proxy off (`network.proxy.type: 0`): the fixtures are local, and a proxy from the environment would be asked
   for `*.test`.
 - Touch is real too: a BiDi pointer of type `touch`, held on a link.
+- After a followed link the script waits until the new page is complete: `browsingContext.navigate` sent while it is still loading is
+  sometimes never answered.
 - First run: Firefox 159.0.1 on prisma-vm, 8/8 (2026-11-26). With the touch, strict-policy, redirect and pushState cases: Firefox
-  162.0 on Linux (conda-forge build), 12/12 (2026-12-22).
+  162.0 on Linux (conda-forge build), 12/12 (2026-12-22). With links under the loading preview:
+  Firefox 159 on prisma-vm, 14/14 (2026-12-22).

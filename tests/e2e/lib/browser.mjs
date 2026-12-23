@@ -151,13 +151,13 @@ class Session {
     return this.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...extra });
   }
 
-  async longPress(selector, holdMs, { moveBy = 0 } = {}) {
+  async longPress(selector, holdMs, { moveBy = 0, modifiers = 0 } = {}) {
     const { x, y } = await this.center(selector);
     await this.mouse('mouseMoved', x, y, { button: 'none' });
-    await this.mouse('mousePressed', x, y, { buttons: 1 });
+    await this.mouse('mousePressed', x, y, { buttons: 1, modifiers });
     if (moveBy) await this.mouse('mouseMoved', x + moveBy, y + moveBy, { buttons: 1 });
     await sleep(holdMs);
-    await this.mouse('mouseReleased', x + moveBy, y + moveBy);
+    await this.mouse('mouseReleased', x + moveBy, y + moveBy, { modifiers });
   }
 
   async click(selector, { modifiers = 0, button = 'left' } = {}) {

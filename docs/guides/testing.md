@@ -1,6 +1,6 @@
 # Testing
 
-> Verified: 2026-12-22 15:47 · Sources: `scripts/verify.sh`, `tests/helpers/sandbox.mjs`, `tests/e2e/lib/browser.mjs`, `tests/e2e/lib/harness.mjs`, `tests/e2e/measure.mjs`, `tests/e2e/firefox-smoke.mjs`, `package.json`, `.github/workflows/test.yml`
+> Verified: 2026-12-22 17:14 · Sources: `scripts/verify.sh`, `tests/helpers/sandbox.mjs`, `tests/e2e/lib/browser.mjs`, `tests/e2e/lib/harness.mjs`, `tests/e2e/measure.mjs`, `tests/e2e/firefox-smoke.mjs`, `package.json`, `.github/workflows/test.yml`
 
 Everything runs offline against local pages; nothing is downloaded at test time.
 
@@ -20,7 +20,7 @@ Everything runs offline against local pages; nothing is downloaded at test time.
 |---------|--------------|
 | `npm test` | Unit tests (`tests/unit/`): the shipped scripts loaded into a sandbox with a fake extension API, plus the build script in a scratch copy |
 | `npm run e2e` | Builds the Chrome target, then drives the real extension over CDP against local HTTPS fixtures: `preview.test.mjs` (triggers, header scoping), `window.test.mjs` (the window, navigation, notices), `touch.test.mjs` (phone and tablet emulation, real touch input) |
-| `npm run e2e:firefox` | Builds the Firefox target into `out/dist` (replacing the Chrome one) and drives it in Firefox over WebDriver BiDi: open, load a frame-forbidding page, host headers intact, navigate inside, close, shift+click, short click, strict-policy page, redirect, host pushState, touch long press, drag. Not in the gate |
+| `npm run e2e:firefox` | Builds the Firefox target into `out/dist` (replacing the Chrome one) and drives it in Firefox over WebDriver BiDi: open, load a frame-forbidding page, host headers intact, navigate inside, close, shift+click, short click, clicks on links under the loading preview, strict-policy page, redirect, host pushState, touch long press, drag. Not in the gate |
 | `node tests/e2e/measure.mjs 8` | The performance measurement; prints JSON (see `docs/features/performance.md`) |
 | `~/.claude-personal/framework/bin/gate` | `scripts/verify.sh`: unit, e2e, lint, structure ratchet, doc gates |
 

@@ -22,4 +22,5 @@ Starts Chrome headless in a fresh profile, deleted on close: Chrome for Testing 
 - Touch: `emulatePhone()` / `emulateTablet()` set a mobile viewport, touch emulation and the screen size the extension reads;
   `touchHold`, `tap`, `swipe` send real touch input (`Input.dispatchTouchEvent`), from which Chrome makes the pointer events and the
   long-press `contextmenu` a phone would. The device scale factor is 1: at 2, taps aimed at the out-of-process preview frame missed.
+- `longPress()` takes `modifiers`, for a modifier click with a realistic hold.
 - `drag()` moves the mouse in steps with the button down, for the window's drag and resize handles.

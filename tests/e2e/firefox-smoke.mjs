@@ -122,6 +122,8 @@ async function run(bidi, fixtures) {
     const frame = contexts[0].children?.[0];
     return frame && (await evalIn(frame.context, 'document.title')) === title ? frame : null;
   }, 8000);
+  // Done loading, not just arrived: a navigation started while the old page is finishing its load is sometimes never answered.
+  const followedTo = (path) => tryUntil(async () => (await evalPage('location.pathname + document.readyState')) === `${path}complete`, 5000);
   const openHost = async (path = '/host.html') => {
     await bidi.send('browsingContext.navigate', { context: ctx, url: fixtures.url('host.test', path), wait: 'complete' });
     await sleep(800); // the content scripts read settings from storage before they listen
@@ -176,10 +178,26 @@ async function run(bidi, fixtures) {
   await openHost();
   const before = Date.now();
   await press(await centerIn(ctx, '#slow'), 120);
-  const followed = await tryUntil(async () => (await evalPage('location.pathname')) === '/slow.html', 5000);
+  const followed = await followedTo('/slow.html');
   const hits = fixtures.requests.filter((r) => r.at >= before && r.path === '/slow.html').length;
   check('a short click follows the link with a single request', followed && hits === 1, `requests=${hits}`);
 
+  };
+
+  // The preview loads unseen while the button is down; the link here lies where its frame is.
+  const clicksUnderPreview = async () => {
+  const openCovered = async () => {
+    await openHost();
+    await evalPage(`document.getElementById('target').style.cssText = 'position:fixed;left:75%;top:50%'`);
+    return centerIn(ctx, '#target');
+  };
+  await press(await openCovered(), 420, [SHIFT]);
+  check('shift+click works on a link lying where the preview opens', await shownWindow());
+  await key(ESCAPE);
+
+  await press(await openCovered(), 420);
+  check('a slow click follows a link lying where the preview opens',
+    await followedTo('/page.html'));
   };
 
   const styleAndLocation = async () => {
@@ -234,7 +252,7 @@ async function run(bidi, fixtures) {
   check('dragging from a link opens no preview', !(await preview()).open);
   };
 
-  for (const section of [openAndNavigate, clicks, styleAndLocation, pushStateAndTouch, dragOpensNothing]) await section();
+  for (const section of [openAndNavigate, clicks, clicksUnderPreview, styleAndLocation, pushStateAndTouch, dragOpensNothing]) await section();
 }
 
 if (!process.env.LP_SKIP_BUILD) execFileSync(join(ROOT, 'tools/build.sh'), ['firefox'], { cwd: ROOT, stdio: 'ignore' });

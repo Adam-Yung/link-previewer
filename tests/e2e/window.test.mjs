@@ -246,6 +246,26 @@ test('shift+click opens at once, already loading from the press', async () => {
   assert.match(await page.eval('location.pathname'), /host\.html/);
 });
 
+// The preview loads unseen while the button is down; the link here lies where its frame is.
+async function openHostWithLinkUnderPreview() {
+  const page = await openHost();
+  await page.eval(`document.getElementById('target').style.cssText = 'position:fixed;left:75%;top:50%'`);
+  return page;
+}
+
+test('shift+click works on a link lying where the preview opens', async () => {
+  const page = await openHostWithLinkUnderPreview();
+  await page.longPress('#target', HOLD_MS - 80, { modifiers: 8 });
+  assert.ok(await waitUntil(async () => (await windowState(page))?.visible), 'preview shown');
+  assert.match(await page.eval('location.pathname'), /host\.html/);
+});
+
+test('a slow click follows a link lying where the preview opens', async () => {
+  const page = await openHostWithLinkUnderPreview();
+  await page.longPress('#target', HOLD_MS - 80);
+  assert.ok(await waitUntil(async () => (await page.eval('location.pathname').catch(() => '')) === '/page.html'), 'link followed');
+});
+
 test('links the browser should handle itself are never previewed: mail, jumps within the page', async () => {
   const page = await openHost();
   for (const selector of ['#mail', '#jump']) {

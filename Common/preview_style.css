@@ -15,9 +15,14 @@
   --focus: #4c9ffe;
 }
 
-/* A preview loading during a press: built, not shown, not hit-tested. */
+/* A preview loading during a press: built, not shown, not hit-tested. The second rule is for the frame, which sets its own
+   visibility once loaded and would otherwise take the release of a press on a link underneath it. */
 :host([data-hidden]) {
   visibility: hidden !important;
+}
+
+:host([data-hidden]) #link-preview-container {
+  pointer-events: none !important;
 }
 
 /* Shown, but the press that opened it is still down: its release must not land on the window. */
