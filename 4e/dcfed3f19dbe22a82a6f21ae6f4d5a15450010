@@ -1,0 +1,35 @@
+tools/icon.svg
+  s_3a9ecdad631c21::t_2f4219b6fc9872 2-7
+CHANGELOG
+  s_3a9ecdad631c21::t_46ee300bd98489 6
+docs/status.md
+  s_3a9ecdad631c21::t_46ee300bd98489 19-20
+docs/decisions/revamp-3.md
+  s_3a9ecdad631c21::t_46ee300bd98489 107-111
+README.md
+  s_3a9ecdad631c21::t_46ee300bd98489 1-2
+"Common/icons/link-previewer 128x128.png"
+  s_3a9ecdad631c21::t_b0324d1f66c7e3 2-3
+"Common/icons/link-previewer 48x48.png"
+  s_3a9ecdad631c21::t_6979fff81d419f 2-3
+"Common/icons/link-previewer 96x96.png"
+  s_3a9ecdad631c21::t_50df00885672be 2-3
+Common/icons/link-previewer.png
+  s_3a9ecdad631c21::t_6374800befd60a 2-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "4edcfed3f19dbe22a82a6f21ae6f4d5a15450010",
+  "prompts": {},
+  "sessions": {
+    "s_3a9ecdad631c21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4fc263d5-3178-40a4-afd8-2e7c1e253bef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Adam Yung <adyung@paloaltonetworks.com>"
+    }
+  }
+}
