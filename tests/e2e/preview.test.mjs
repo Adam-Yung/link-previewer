@@ -43,7 +43,7 @@ const hostState = (page) => page.eval(`(() => {
   return { visibility: getComputedStyle(host).visibility, src: host.shadowRoot.getElementById('link-preview-iframe')?.getAttribute('src') };
 })()`);
 
-test('late in the hold the preview is already loading, hidden and without cookie rewriting', async () => {
+test('late in the hold the preview is already loading, hidden', async () => {
   const page = await openHost();
   const { x, y } = await page.center('#target');
   await page.mouse('mouseMoved', x, y, { button: 'none' });
@@ -55,17 +55,6 @@ test('late in the hold the preview is already loading, hidden and without cookie
   assert.equal(hidden?.visibility, 'hidden');
   assert.match(hidden?.src || '', /\/page\.html$/);
   assert.ok(rules.length > 0, 'header rules on for the hidden preview');
-  assert.ok(rules.every((r) => !r.action.responseHeaders?.some((h) => h.header === 'set-cookie')), 'no cookie rewriting yet');
-});
-
-test('a shown preview gets the full header rules', async () => {
-  const page = await openHost();
-  await openPreview(page);
-  const rules = await waitUntil(async () => {
-    const live = await liveRules();
-    return live.some((r) => r.action.responseHeaders?.some((h) => h.header === 'set-cookie')) ? live : null;
-  });
-  assert.ok(rules, 'cookie rule installed after reveal');
 });
 
 test('a press released late on an in-app link (no navigation) leaves no preview or header rule behind', async () => {

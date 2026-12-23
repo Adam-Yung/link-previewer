@@ -167,17 +167,13 @@ test('a preview opened after a restart replaces the old rules instead of failing
   assert.deepEqual([...tabs].sort(), [7, 9]);
 });
 
-const cookieRewrites = (rules) => rules.filter((r) => r.action.responseHeaders?.some((h) => h.header === 'set-cookie'));
-
-test('a preview still hidden during the hold never downgrades cookies; revealing it does', async () => {
+test('cookies are never touched', async () => {
   const env = load();
-  env.api.runtime.onMessage.fire({ action: env.message.prepareToPreview, speculative: true },
-    { tab: { id: 7, url: 'https://host.test/' }, url: 'https://host.test/', frameId: 0 }, () => {});
-  await flush();
-  assert.equal(cookieRewrites(await env.liveRules()).length, 0);
   env.send(env.message.prepareToPreview, 7);
   await flush();
-  assert.ok(cookieRewrites(await env.liveRules()).length > 0);
+  const headers = (await env.liveRules()).flatMap((r) => r.action.responseHeaders || []);
+  assert.ok(headers.length > 0);
+  assert.ok(headers.every((h) => h.header !== 'set-cookie'));
 });
 
 test('the host page rewriting its URL (pushState) keeps the preview; a real navigation ends it', async () => {

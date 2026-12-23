@@ -8,19 +8,13 @@ preview iframe and the page hosting it, and owns the "Preview link" context-menu
   removes every installed session rule (read with `getSessionRules`), because session rules outlive a service-worker restart while
   in-memory bookkeeping does not; an earlier draft kept the ids in memory, and after a restart its update failed on a duplicate id and
   left a closed preview's rules on (test: the restart cases in `tests/unit/chrome-background.test.mjs`).
-- Per tab, two `sub_frame` rules (response: drop framing and isolation headers, sandbox CSP, the `Set-Cookie` append below; request: fetch
+- Per tab, two `sub_frame` rules (response: drop framing and isolation headers, sandbox CSP; request: fetch
   metadata that looks like a top-level navigation) and one subresource rule for the previewed page's own XHR, scripts, styles, images
   and fonts.
-- A preview still hidden (loading during the hold, `speculative`) gets the same rules without the cookie rewrite: it may be an
-  ordinary click, and a downgraded cookie would outlive the preview. The reveal sends `prepareToPreview` again to add it.
-- **The cookie rewrite does not work in Chrome** (measured 2026-12-23, Chrome for Testing 1243, `tests/e2e/cookies.test.mjs`).
-  DNR `append` on `set-cookie` adds a second header line, `; SameSite=None; Secure`, which Chrome drops (`NoCookieContent`). It
-  neither changes existing cookies nor stores an empty one. From the cross-site preview frame only cookies the server itself marks
-  `SameSite=None; Secure` are stored. The rule is kept as it was; it has no effect.
-  - DNR offers `append`, `set` and `remove`, none of which edits a value: `set` would replace every cookie the server sent with one
-    fixed line. So there is no fix within these rules. Re-setting cookies through `chrome.cookies` would need new permissions, which
-    is the owner's call.
-  - Even a working rewrite would miss the first document's cookies when it loads during the hold, before the rule is added.
+- Cookies are left alone. Up to 3.0.1 a rule appended `; SameSite=None; Secure` to `Set-Cookie`; Chrome read that as an empty cookie
+  line and dropped it, so it did nothing (`docs/decisions/cookie-rewrite.md`). From the cross-site preview frame only cookies the
+  server itself marks `SameSite=None; Secure` are stored (`tests/e2e/cookies.test.mjs`). A hidden preview (`speculative`) therefore
+  gets the same rules as a shown one here; Firefox does treat the two differently.
 - **Invariant (brief priority 1):** the subresource rule carries `excludedInitiatorDomains: [host]`, so nothing the host page itself
   requests is rewritten. With no hostname (a `file:` page, an IPv6 literal that DNR would reject) the subresource rule is left out: fail
   closed. Tests:

@@ -1,6 +1,6 @@
 # Touch, phones and tablets
 
-> Verified: 2026-12-23 07:09 · Sources: `Common/content.js`, `Common/components/sizing.js`, `Common/components/ui.js`, `Common/preview_style.css`, `Common/options/options.js`, `Firefox/manifest.json`, `tests/e2e/touch.test.mjs`, `tests/e2e/firefox-smoke.mjs`
+> Verified: 2026-12-23 07:22 · Sources: `Common/content.js`, `Common/components/sizing.js`, `Common/components/ui.js`, `Common/preview_style.css`, `Common/options/options.js`, `Firefox/manifest.json`, `tests/e2e/touch.test.mjs`, `tests/e2e/firefox-smoke.mjs`
 
 Where it runs: Firefox for Android (the Firefox build declares `gecko_android`), touch-screen laptops and tablets in Chrome and
 Firefox, and Chromium browsers on Android that load extensions. Chrome for Android itself runs no extensions.

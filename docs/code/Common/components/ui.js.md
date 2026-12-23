@@ -8,7 +8,7 @@ Builds, navigates and closes the preview window. One record, `state.preview`, ho
   once loaded, so the stylesheet switches pointer events off as well. Tests: "lying where the preview opens" in both e2e suites). `revealPreview()` shows it
   and only then takes over the page (close key, backdrop, scroll lock, focus). `discardSpeculativePreview()` removes an unrevealed
   preview and clears the header rules. A hidden preview is announced to the background as `speculative`, which holds back the cookie
-  rule (no effect in Chrome) until the reveal asks for the full rules.
+  rewrite (Firefox only) until the reveal asks for the full rules.
 - **Armed.** A preview shown while the opening press is still down is `data-unarmed`: its backdrop and controls ignore input until
   `armPreview()`, called shortly after the release. The release of the opening press must not close a preview or press a button that
   appeared under the finger.

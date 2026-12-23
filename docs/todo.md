@@ -11,8 +11,6 @@ In order. Delete an item when it lands; its outcome goes in `docs/status.md`.
 4. Chrome on real sites: redirect chains, consent walls, single-page apps inside the preview; and the context-menu item by hand
    (tests cover its message path only).
 5. From the code review of 2026-12-22, not settled: (a) the UI's shadow root is open, so the host page can reach the preview's
-   elements while one is open (the e2e probes rely on that; a closed root needs another way to test); (b) owner's call: the
-   SameSite rewrite does nothing in Chrome (`tests/e2e/cookies.test.mjs`). Drop the rule, or replace it, which needs new
-   permissions and must also cover a first document loaded during the hold.
+   elements while one is open (the e2e probes rely on that; a closed root needs another way to test).
 6. After a failed rule update the page says "Context Expired", the wrong words for it (`Common/components/ui.js`), also on navigation inside an open preview, whose earlier rules still stand. A failed
    update on close leaves the old rules installed until a later one succeeds (read in the code, not tested).

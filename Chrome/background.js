@@ -1,6 +1,6 @@
 // background.js (Chrome, MV3 service worker). `components/shared.js` is prepended at build time.
 
-// Tabs with an open preview, mapped to { host: hostname of the page hosting it, speculative: still hidden, loading during a hold }. Kept in session storage because the service
+// Tabs with an open preview, mapped to { host: hostname of the page hosting it }. Kept in session storage because the service
 // worker can be stopped while a preview is open.
 const previewingTabs = new Map();
 
@@ -16,15 +16,6 @@ const FRAME_RESPONSE_HEADERS = [
   { header: 'cross-origin-embedder-policy', operation: 'remove' },
   { header: 'cross-origin-resource-policy', operation: 'remove' },
 ];
-// Meant to let cookies set inside the cross-site preview survive, by making them SameSite=None. It does not work in Chrome: "append"
-// adds a Set-Cookie line of its own, which Chrome drops as empty, and no other cookie changes (tests/e2e/cookies.test.mjs). Sent only
-// for a preview the user has seen.
-const COOKIE_DOWNGRADE = { header: 'set-cookie', operation: 'append', value: '; SameSite=None; Secure' };
-
-function responseHeaders(speculative) {
-  return speculative ? FRAME_RESPONSE_HEADERS : [...FRAME_RESPONSE_HEADERS, COOKIE_DOWNGRADE];
-}
-
 // Fetch metadata that says "top-level navigation", so servers that refuse to be framed serve the page.
 const FRAME_REQUEST_HEADERS = [
   { header: 'sec-fetch-dest', operation: 'set', value: 'document' },
@@ -50,15 +41,14 @@ function hostnameOf(url) {
  * condition), so they cover every sub_frame in the tab while the preview is open. Subresource rewriting is what the previewed page's
  * own requests need; it excludes requests the host page itself starts, and is left out entirely when the host has no domain to exclude.
  */
-function rulesForTab(tabId, { host, speculative }) {
-  const headers = responseHeaders(speculative);
+function rulesForTab(tabId, { host }) {
   const rules = [
-    { action: { type: 'modifyHeaders', responseHeaders: headers }, condition: { resourceTypes: ['sub_frame'], tabIds: [tabId] } },
+    { action: { type: 'modifyHeaders', responseHeaders: FRAME_RESPONSE_HEADERS }, condition: { resourceTypes: ['sub_frame'], tabIds: [tabId] } },
     { action: { type: 'modifyHeaders', requestHeaders: FRAME_REQUEST_HEADERS }, condition: { resourceTypes: ['sub_frame'], tabIds: [tabId] } }
   ];
   if (host) {
     rules.push({
-      action: { type: 'modifyHeaders', responseHeaders: headers },
+      action: { type: 'modifyHeaders', responseHeaders: FRAME_RESPONSE_HEADERS },
       condition: { resourceTypes: SUBRESOURCE_TYPES, tabIds: [tabId], excludedInitiatorDomains: [host] }
     });
   }
@@ -94,8 +84,8 @@ function persistPreviewingTabs() {
   chrome.storage.session.set({ previewingTabs: [...previewingTabs] });
 }
 
-function startPreview(tabId, hostUrl, speculative, documentId) {
-  previewingTabs.set(tabId, { host: hostnameOf(hostUrl), speculative: Boolean(speculative), documentId });
+function startPreview(tabId, hostUrl, documentId) {
+  previewingTabs.set(tabId, { host: hostnameOf(hostUrl), documentId });
   persistPreviewingTabs();
   return syncRules();
 }
@@ -161,7 +151,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   const fromPage = sender.frameId === 0;
   if (request.action === message.prepareToPreview && fromPage) {
     afterRestore(() => {
-      const installed = startPreview(tabId, sender.url || sender.tab.url, request.speculative, sender.documentId);
+      const installed = startPreview(tabId, sender.url || sender.tab.url, sender.documentId);
       // Answered only once the rules are installed: the page creates the frame on this answer, and a frame that asks for its page
       // before the rules exist is refused by the page's own framing headers.
       installed.then((ready) => sendResponse({ ready }));

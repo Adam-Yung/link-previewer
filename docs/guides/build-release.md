@@ -1,6 +1,6 @@
 # Build and release
 
-> Verified: 2026-12-23 07:09 · Sources: `tools/build.sh`, `package.json`, `.github/workflows/release.yml`, `tests/e2e/screenshots.mjs`, `Chrome/manifest.json`, `Firefox/manifest.json`
+> Verified: 2026-12-23 07:22 · Sources: `tools/build.sh`, `package.json`, `.github/workflows/release.yml`, `tests/e2e/screenshots.mjs`, `Chrome/manifest.json`, `Firefox/manifest.json`
 
 - `npm run build chrome` or `npm run build firefox` runs `tools/build.sh`; the unpacked extension is in `out/dist`, the zip in `out/`.
   Every build first deletes `out/`, so it holds one browser's zip at a time.

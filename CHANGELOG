@@ -1,3 +1,11 @@
+## [Unreleased]
+
+### Changed
+
+* Chrome: the rule meant to set `SameSite=None` on cookies in the preview is removed; it never had an effect
+
+---
+
 ## [3.0.1] - 2026-12-22
 
 ### Fixed

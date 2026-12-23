@@ -1,6 +1,6 @@
 # Performance
 
-> Verified: 2026-12-23 07:09 · Sources: `tests/e2e/measure.mjs`, `Common/content.js`, `Common/components/ui.js`, `Common/components/parentPage.js`
+> Verified: 2026-12-23 07:22 · Sources: `tests/e2e/measure.mjs`, `Common/content.js`, `Common/components/ui.js`, `Common/components/parentPage.js`
 
 Measured with `node tests/e2e/measure.mjs 8` on the real extension in Chrome for Testing (headless, Apple Silicon laptop), against the
 local fixture sites. Medians of 8 runs (5 for style cost). Local pages have no DNS or TLS cost, so connection set-up savings do not show
@@ -20,8 +20,8 @@ here: they are "not measured", not zero.
 ## Now: load during the hold, preconnect from the page (`docs/plans/2026-11-26-after-review.json`)
 How it works: 250 ms before the hold ends (never earlier than 300 ms into the press; at the default 500 ms hold, at 300 ms) the
 preview is built hidden and the page starts loading; the end of the hold reveals it. Releasing, dragging or moving the mouse first
-throws it away and the click proceeds normally. While hidden, the header rules leave cookies alone; the `SameSite=None` rewrite starts
-only when the preview is shown (in Chrome that rule changes nothing, `tests/e2e/cookies.test.mjs`; Firefox not measured). At the start of the press the page also gets a `<link rel="preconnect">` for the link's origin.
+throws it away and the click proceeds normally. Chrome never rewrites cookies; Firefox starts its `SameSite=None` rewrite only when the preview is
+shown. At the start of the press the page also gets a `<link rel="preconnect">` for the link's origin.
 Hovering sends nothing.
 
 Same probe on each build: "before" is the branch just before the spike (`acb1fb3`); "first spike" started loading at 150 ms
@@ -44,7 +44,7 @@ the host page, so it could not have reused them (reasoned from Chrome's network 
 A press held from 300 ms to the end of the hold and then released (or dragged) has loaded the linked page once in a hidden frame;
 if it was a click, the tab then loads it again. That spends one-time links (magic login, email confirmation, unsubscribe) before
 the real navigation, briefly starts autoplay media, and turns the framing-header rules on for that tab while the hidden frame exists.
-Cookies are not rewritten during that time. Owner question: is this worth 190 ms on slow pages? Turning it off is one constant
+Cookies are not rewritten during that time (on either browser). Owner question: is this worth 190 ms on slow pages? Turning it off is one constant
 (`SPECULATE_LEAD_MS` in `Common/content.js`).
 
 ## Center stage on a large page
