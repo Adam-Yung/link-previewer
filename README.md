@@ -1,3 +1,5 @@
+<img src="Common/icons/link-previewer.png" alt="Link Previewer logo" width="96" height="96">
+
 # Link Previewer ✨
 
 [![Build Status](https://img.shields.io/badge/build-passing-brightgreen)](https://github.com/Adam-Yung/link-previewer.git)

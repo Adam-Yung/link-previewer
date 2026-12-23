@@ -104,3 +104,8 @@ All entries 2026-12-22, from one work session asked to rebuild for reliability, 
 - **Why:** the Chrome Web Store rejects permissions that are not needed. Its one use, the settings popup reading the current tab's
   address, is covered by `<all_urls>` (address still readable, all e2e tests pass without it). The old icon was unreadable at 16 px.
 - **Firefox keeps `activeTab`:** the popup was not tested there without it. The owner agreed to the fixes and the release.
+
+## Icon without a background tile (2026-12-23)
+- **What:** `tools/icon.svg` is now two windows on a transparent background, the preview shifted right and up; the README shows it.
+- **Why:** the owner's choice, from five new concepts and two variants of the 3.0.1 icon ("let's use 6a"). The front window is filled with
+  the gradient, and a transparent gap replaces the shadow, so it holds on light and dark toolbars. The variant with a white page lost.

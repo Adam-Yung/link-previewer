@@ -3,6 +3,7 @@
 ### Changed
 
 * Chrome: the rule meant to set `SameSite=None` on cookies in the preview is removed; it never had an effect
+* New icon: the two windows without a background tile, the preview at the top right
 
 ---
 
