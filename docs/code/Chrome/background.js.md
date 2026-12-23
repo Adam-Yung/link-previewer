@@ -40,7 +40,8 @@ preview iframe and the page hosting it, and owns the "Preview link" context-menu
 - Rule updates are chained on one promise so a slow update can never land after a newer one. A failed update is logged and does not
   block later ones.
 - **`prepareToPreview` is answered only when its own update has settled**, with `ready: false` if it failed (the page then shows
-  its "Context Expired" notice and creates no frame). Never earlier: the page creates the iframe on the answer,
+  its "Context Expired" notice and creates no frame). The reveal call ignores the answer; a failed rebuild on navigation inside the
+  preview closes on that notice too, although the earlier rules stay installed (read in the code, not tested). Never earlier: the page creates the iframe on the answer,
   and a frame that requests its page before the rules exist is refused by the page's framing headers. Up to 2.4.0 the answer went
   out as soon as the update was queued; on a busy machine the preview then showed a refused page (seen as failures of the redirect
   and notice cases in `tests/e2e/window.test.mjs` under CPU load: 2 of 3 runs before, 0 of 5 after). Test: "is not answered before

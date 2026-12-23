@@ -3,13 +3,12 @@
 //   desktop-window.png      1280x800, the floating window beside the list it was opened from
 //   phone-bottom-sheet.png  1170x2532 (390x844 at scale 3), the sheet, in Chrome's phone emulation
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launchBrowser, requireChrome } from './lib/browser.mjs';
+import { selfSignedCert } from './lib/fixtures.mjs';
 import { DIST, HOLD_MS, ROOT, buildChrome, waitUntil } from './lib/harness.mjs';
 
 const OUT = join(ROOT, 'out/store');
@@ -56,18 +55,13 @@ rises in its own steam. Lift the lid for the last fifteen minutes to brown the c
 const PAGES = { 'fernwick.test/reading-list': READING_LIST, 'almanac.test/a-patient-loaf': ARTICLE };
 
 async function startSite() {
-  const dir = mkdtempSync(join(tmpdir(), 'lp-shot-cert-'));
-  const [key, cert] = [join(dir, 'key.pem'), join(dir, 'cert.pem')];
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '2',
-    '-subj', '/CN=fernwick.test'], { stdio: 'ignore' });
-  const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
+  const server = createServer(selfSignedCert(), (req, res) => {
     const body = PAGES[`${req.headers.host}${req.url}`];
     // The article refuses framing, as many real sites do.
     const headers = req.headers.host === 'almanac.test' ? { 'X-Frame-Options': 'DENY' } : {};
     res.writeHead(body ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8', ...headers });
     res.end(body || '');
   });
-  rmSync(dir, { recursive: true, force: true });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   return {
     port: server.address().port,
@@ -112,7 +106,6 @@ async function openList(browser, { width, height, scale, mobile }) {
 // preview frame at a different scale than the page around it.
 async function shoot(port, name, screen, open) {
   // Every *.test host, on any port, goes to the site above: the address bar shows URLs without a port.
-  // The scale is a launch flag: set through CDP emulation alone, the cross-site frame is drawn at another scale than the page.
   const browser = await launchBrowser(DIST,
     { args: [`--host-resolver-rules=MAP *.test 127.0.0.1:${port}`, `--force-device-scale-factor=${screen.scale}`, '--hide-scrollbars'] });
   try {

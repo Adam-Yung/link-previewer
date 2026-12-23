@@ -1,6 +1,6 @@
 # Performance
 
-> Verified: 2026-12-22 15:47 · Sources: `tests/e2e/measure.mjs`, `Common/content.js`, `Common/components/ui.js`, `Common/components/parentPage.js`
+> Verified: 2026-12-23 07:09 · Sources: `tests/e2e/measure.mjs`, `Common/content.js`, `Common/components/ui.js`, `Common/components/parentPage.js`
 
 Measured with `node tests/e2e/measure.mjs 8` on the real extension in Chrome for Testing (headless, Apple Silicon laptop), against the
 local fixture sites. Medians of 8 runs (5 for style cost). Local pages have no DNS or TLS cost, so connection set-up savings do not show
@@ -21,7 +21,7 @@ here: they are "not measured", not zero.
 How it works: 250 ms before the hold ends (never earlier than 300 ms into the press; at the default 500 ms hold, at 300 ms) the
 preview is built hidden and the page starts loading; the end of the hold reveals it. Releasing, dragging or moving the mouse first
 throws it away and the click proceeds normally. While hidden, the header rules leave cookies alone; the `SameSite=None` rewrite starts
-only when the preview is shown. At the start of the press the page also gets a `<link rel="preconnect">` for the link's origin.
+only when the preview is shown (in Chrome that rule changes nothing, `tests/e2e/cookies.test.mjs`; Firefox not measured). At the start of the press the page also gets a `<link rel="preconnect">` for the link's origin.
 Hovering sends nothing.
 
 Same probe on each build: "before" is the branch just before the spike (`acb1fb3`); "first spike" started loading at 150 ms

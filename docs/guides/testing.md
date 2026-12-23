@@ -1,6 +1,6 @@
 # Testing
 
-> Verified: 2026-12-23 07:02 · Sources: `scripts/verify.sh`, `tests/helpers/sandbox.mjs`, `tests/e2e/lib/browser.mjs`, `tests/e2e/lib/harness.mjs`, `tests/e2e/measure.mjs`, `tests/e2e/firefox-smoke.mjs`, `package.json`, `.github/workflows/test.yml`
+> Verified: 2026-12-23 07:09 · Sources: `scripts/verify.sh`, `tests/helpers/sandbox.mjs`, `tests/e2e/lib/browser.mjs`, `tests/e2e/lib/harness.mjs`, `tests/e2e/measure.mjs`, `tests/e2e/firefox-smoke.mjs`, `package.json`, `.github/workflows/test.yml`
 
 Everything runs offline against local pages; nothing is downloaded at test time.
 

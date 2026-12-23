@@ -7,7 +7,7 @@ import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-function selfSignedCert() {
+export function selfSignedCert() {
   const dir = mkdtempSync(join(tmpdir(), 'lp-cert-'));
   const key = join(dir, 'key.pem');
   const cert = join(dir, 'cert.pem');
