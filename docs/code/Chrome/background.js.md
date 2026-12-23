@@ -8,11 +8,19 @@ preview iframe and the page hosting it, and owns the "Preview link" context-menu
   removes every installed session rule (read with `getSessionRules`), because session rules outlive a service-worker restart while
   in-memory bookkeeping does not; an earlier draft kept the ids in memory, and after a restart its update failed on a duplicate id and
   left a closed preview's rules on (test: the restart cases in `tests/unit/chrome-background.test.mjs`).
-- Per tab, two `sub_frame` rules (response: drop framing and isolation headers, sandbox CSP, `SameSite=None` on cookies; request: fetch
+- Per tab, two `sub_frame` rules (response: drop framing and isolation headers, sandbox CSP, the `Set-Cookie` append below; request: fetch
   metadata that looks like a top-level navigation) and one subresource rule for the previewed page's own XHR, scripts, styles, images
   and fonts.
 - A preview still hidden (loading during the hold, `speculative`) gets the same rules without the cookie rewrite: it may be an
-  ordinary click, and a downgraded cookie outlives the preview. The reveal sends `prepareToPreview` again to add it.
+  ordinary click, and a downgraded cookie would outlive the preview. The reveal sends `prepareToPreview` again to add it.
+- **The cookie rewrite does not work in Chrome** (measured 2026-12-23, Chrome for Testing 1243, `tests/e2e/cookies.test.mjs`).
+  DNR `append` on `set-cookie` adds a second header line, `; SameSite=None; Secure`, which Chrome drops (`NoCookieContent`). It
+  neither changes existing cookies nor stores an empty one. From the cross-site preview frame only cookies the server itself marks
+  `SameSite=None; Secure` are stored. The rule is kept as it was; it has no effect.
+  - DNR offers `append`, `set` and `remove`, none of which edits a value: `set` would replace every cookie the server sent with one
+    fixed line. So there is no fix within these rules. Re-setting cookies through `chrome.cookies` would need new permissions, which
+    is the owner's call.
+  - Even a working rewrite would miss the first document's cookies when it loads during the hold, before the rule is added.
 - **Invariant (brief priority 1):** the subresource rule carries `excludedInitiatorDomains: [host]`, so nothing the host page itself
   requests is rewritten. With no hostname (a `file:` page, an IPv6 literal that DNR would reject) the subresource rule is left out: fail
   closed. Tests:
@@ -29,8 +37,10 @@ preview iframe and the page hosting it, and owns the "Preview link" context-menu
   asynchronous and the worker may have been woken by the very event that ends the preview, so every handler waits for `restored`
   first; `prepareToPreview` is therefore answered asynchronously. The restore also rebuilds the rules once, so rules left by a
   crash or an older format are removed at start.
-- Rule updates are chained on one promise so a slow update can never land after a newer one.
-- **`prepareToPreview` is answered only when that chain has settled**, never earlier: the page creates the iframe on the answer,
+- Rule updates are chained on one promise so a slow update can never land after a newer one. A failed update is logged and does not
+  block later ones.
+- **`prepareToPreview` is answered only when its own update has settled**, with `ready: false` if it failed (the page then shows
+  its "Context Expired" notice and creates no frame). Never earlier: the page creates the iframe on the answer,
   and a frame that requests its page before the rules exist is refused by the page's framing headers. Up to 2.4.0 the answer went
   out as soon as the update was queued; on a busy machine the preview then showed a refused page (seen as failures of the redirect
   and notice cases in `tests/e2e/window.test.mjs` under CPU load: 2 of 3 runs before, 0 of 5 after). Test: "is not answered before
