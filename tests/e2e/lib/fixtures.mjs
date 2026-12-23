@@ -26,6 +26,14 @@ const FRAME_FORBIDDING_HEADERS = {
   'Cross-Origin-Opener-Policy': 'same-origin',
 };
 
+// One cookie per SameSite case, set by the server. Chrome stores only the last of the three from a cross-site frame.
+const COOKIES = {
+  unmarked: 'unmarked=1; Path=/',
+  lax: 'lax=1; Path=/; SameSite=Lax',
+  none: 'none=1; Path=/; SameSite=None; Secure',
+};
+const cookieHeaders = (prefix) => Object.values(COOKIES).map((cookie) => `${prefix}-${cookie}`);
+
 const VIEWPORT = '<meta name="viewport" content="width=device-width, initial-scale=1">';
 
 function hostPage(origin, query) {
@@ -42,6 +50,7 @@ function hostPage(origin, query) {
 <a id="refused" href="https://target.test:${origin.port}/refused">dead link</a>
 <a id="app" href="https://target.test:${origin.port}/app.html">single-page app</a>
 <a id="form" href="https://target.test:${origin.port}/form.html">form page</a>
+<a id="cookies" href="https://target.test:${origin.port}/cookies.html">page that sets cookies</a>
 <a id="jump" href="#filler">jump down this page</a>
 <a id="mail" href="mailto:someone@example.test">mail</a>
 <span id="shadow-link"></span>
@@ -116,6 +125,12 @@ export async function startFixtures() {
     '/form.html': framed(formPage(port)),
     '/slow.html': (url, req, res) => {
       setTimeout(() => html(res, targetPage('slow', port), FRAME_FORBIDDING_HEADERS), Number(url.searchParams.get('ms') || 400));
+    },
+    '/cookies.html': (url, req, res) => html(res, targetPage('cookies', port),
+      { ...FRAME_FORBIDDING_HEADERS, 'Set-Cookie': cookieHeaders('page') }),
+    '/api/cookies': (url, req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': cookieHeaders('fetch') });
+      res.end('{}');
     },
     '/redirect': (url, req, res) => {
       res.writeHead(302, { Location: `https://target.test:${port}/page2.html`, 'Cache-Control': 'no-store' });

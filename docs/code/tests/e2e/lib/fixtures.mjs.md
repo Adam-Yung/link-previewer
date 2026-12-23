@@ -4,6 +4,8 @@ One HTTPS server for every fixture host, routed by path, with a throwaway self-s
 
 - Target pages send `X-Frame-Options: DENY`, `frame-ancestors 'none'` and COOP, so a preview only renders if the extension's header
   rewriting works.
+- `/cookies.html` and `/api/cookies` set three cookies each (no `SameSite`, `Lax`, `None; Secure`), for
+  `tests/e2e/cookies.test.mjs`. The host page links to the first as `#cookies`.
 - `/api/headers` is the host page's own endpoint with CORP and `nosniff`; `window.headerProbe()` on the host page reads them back, which
   is how the suite proves the host page's requests are not rewritten.
 - Routes are one table (`routes`), path → handler. Beyond the basic pages: `/strict.html` (a host page whose CSP forbids inline
